@@ -190,7 +190,7 @@ examples/                     five manifests + README.md indexing them. Start at
 
 ## Verify it actually works
 
-Five VM tests, all needing KVM. A unit test can only prove we *built* the right
+Six VM tests, all needing KVM. A unit test can only prove we *built* the right
 BPF program, so every claim that matters is asserted against a booted kernel:
 
 | Check | Asserts |
@@ -199,7 +199,8 @@ BPF program, so every claim that matters is asserted against a booted kernel:
 | `policy-refusal` | policy refuses at install time, not at load time |
 | `signed-install` | an unprivileged user installs a signed plugin and cannot install an unsigned one — including a *content-addressed* unsigned one, which is the case that made an earlier version of this test worthless |
 | `tier1-runtime` | a real `.so`, dlopen'd inside bwrap after Landlock and seccomp are applied, reports what the kernel actually permits — across **six** routes to executable memory |
-| `tier2-runtime` | a self-JIT plugin gets W+X inside a real microVM and only inside it (needs *nested* KVM) |
+| `tier2-runtime` | a self-JIT plugin gets W+X inside a real microVM and only inside it, with qemu's kernel vhost-vsock (needs *nested* KVM) |
+| `tier2-runtime-cloud-hypervisor` | the same tier-2 claim on the workstation's cloud-hypervisor, whose userspace vsock socket must be made group-accessible to the host proxy |
 
 `tier1-runtime` probes six routes rather than one for a reason worth stating:
 the first version asked only about `mprotect(PROT_EXEC)` and `memfd_create` —

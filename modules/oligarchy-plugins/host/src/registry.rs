@@ -520,6 +520,12 @@ fn write_dropin(m: &Manifest, state_dir: &Path) -> Result<()> {
         ));
     }
     s.push_str("[Service]\n");
+    if m.tier == Tier::Microvm {
+        // cloud-hypervisor's notify.vsock is 0770 in this group (see the
+        // microvm@ drop-in in modules/plugins.nix). The VMM has the group as
+        // its primary group; the proxy needs it as a supplementary one.
+        s.push_str("SupplementaryGroups=oligarchy-microvm-vsock\n");
+    }
 
     // THE LINE THIS WHOLE DESIGN EXISTS TO GET RIGHT.
     s.push_str(&format!(

@@ -1,6 +1,6 @@
 # Tiered Plugin Runtime — Design & Living Roadmap
 
-> **Status:** LIVING DOCUMENT. Stages 1-4 are landed and all five gates pass.
+> **Status:** LIVING DOCUMENT. Stages 1-4 are landed and all six gates pass.
 > Stage 3's W^X claim was FALSE until stage 4 and the correction is recorded
 > under §4.1 — read that first. Update the stage table and
 > the changelog at the bottom as work proceeds. The design section above the
@@ -946,13 +946,22 @@ formality.
 
 **Stage 4 (tier 2) leftovers**
 
-8. **The gate runs qemu; the workstation runs cloud-hypervisor.** Those two
-   hypervisors reach a guest by *different transports* — kernel vhost-vsock
-   versus a userspace vsock behind a unix socket — and that difference was one
-   of the four bugs this stage had to fix. `connect_guest` handles both, but
-   only the qemu branch is exercised by a gate. The cheapest fix is a second
-   node in `tier2-runtime` with `hypervisor = "cloud-hypervisor"`; nested
-   cloud-hypervisor under the NixOS test driver is the open question.
+8. ~~**The gate runs qemu; the workstation runs cloud-hypervisor.**~~
+   **CLOSED 2026-12-09.** `tier2-runtime` is now parameterised:
+   `tier2-runtime` keeps the qemu gate and `tier2-runtime-cloud-hypervisor`
+   runs the same assertions on the workstation's hypervisor. The new gate
+   proved nested cloud-hypervisor works and immediately found a real
+   transport bug: cloud-hypervisor calls `umask(0077)` in its `main()`, so
+   `notify.vsock` was 0700 and the host proxy, running as another uid, could
+   not connect — the guest booted and the host timed out. The module now
+   gives the VMM a dedicated `oligarchy-microvm-vsock` primary group and an
+   `ExecStartPost` that chmods only that socket to 0770; microvm plugin units
+   join it through `SupplementaryGroups` (mirrored in `registry.rs`). The
+   gate asserts the socket's mode/group, the cloud-hypervisor runner, the ABI
+   handshake/`init()`, and `WXPROBE`; the qemu gate now asserts that no
+   `notify.vsock` exists. `connect_guest` also reports the unix-socket error
+   when that socket exists, instead of hiding an `EACCES` behind the
+   AF_VSOCK route's `ENODEV`.
 9. `vm-manager/` has no microvm.nix dependency today (its four guests are
    quickemu/QEMU), so there is no option collision to resolve — but the two
    will be managing VMs on the same host and that interaction is unexercised.
@@ -1039,4 +1048,9 @@ acceptable substrate in the meantime.
 - **Stage 4** — closed three confirmed W^X bypasses that made stage 3's claim
   false (see §4.1), implemented tier 2 including the guest agent that had never
   existed, and wired the declared-plugin path that had been broken for every
-  tier since stage 1. All five gates pass.
+  tier since stage 1. All five gates that existed at the time pass.
+- **Stage 4 follow-up** — added the cloud-hypervisor tier-2 gate. It exposed
+  that cloud-hypervisor's own `umask(0077)` made the userspace vsock socket
+  unreachable to the host proxy; fixed with a dedicated VMM/proxy group and a
+  socket-only chmod, with `connect_guest` now preserving the useful error.
+  Both hypervisor gates pass.

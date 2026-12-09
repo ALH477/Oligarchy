@@ -3,6 +3,12 @@
 let
   cfg = config.custom.plugins;
 
+  # The VMM and its plugin instance share this group so the instance can
+  # connect to cloud-hypervisor's userspace-vsock socket. It is deliberately
+  # NOT cfg.group: that group owns plugin state, and the VMM has no business
+  # reading it. And it is not kvm: plugin units must not gain the device.
+  vsockGroup = "oligarchy-microvm-vsock";
+
   inherit (lib) mkOption mkEnableOption mkIf mkMerge types optional optionals
     optionalString optionalAttrs concatStringsSep mapAttrsToList filterAttrs
     literalExpression;
@@ -291,6 +297,12 @@ let
             PropagatesStopTo=${vmUnit}
           ''}
           [Service]
+          ${optionalString (p.tier == "microvm") ''
+            # The VMM shares its userspace-vsock socket with this group. The
+            # socket is 0770 (see the microvm@ drop-in below); without this
+            # supplementary group the plugin proxy cannot connect to it.
+            SupplementaryGroups=${vsockGroup}
+          ''}
           MemoryDenyWriteExecute=${if wxEnforced p then "yes" else "no"}
           ${optionalString (wxEnforced p) ''
             # Every writable path noexec, the store the only exception. Without
@@ -1055,6 +1067,33 @@ in
           # Harmless for firecracker and cloud-hypervisor, which implement vsock
           # in userspace behind a unix socket and never touch the device.
           boot.kernelModules = [ "vhost_vsock" ];
+
+          # cloud-hypervisor calls umask(0077) in its own main(), so its
+          # notify.vsock is 0700 no matter what the unit's UMask says: the
+          # guest booted and then the plugin proxy timed out against its own
+          # socket. Share that one file through a dedicated group after it
+          # binds, instead of widening it to the world or giving the plugin
+          # the kvm group.
+          users.groups.${vsockGroup} = { };
+          systemd.services = lib.mapAttrs'
+            (name: _: lib.nameValuePair "microvm@${name}" {
+              serviceConfig = lib.optionalAttrs
+                (cfg.microvm.hypervisor == "cloud-hypervisor")
+                {
+                  Group = vsockGroup;
+                  SupplementaryGroups = [ "kvm" ];
+                  ExecStartPost = [
+                    ("${pkgs.runtimeShell} -c "
+                      + "'for i in $(${pkgs.coreutils}/bin/seq 1 100); do "
+                      + "if [ -S /var/lib/microvms/${name}/notify.vsock ]; then "
+                      + "${pkgs.coreutils}/bin/chmod 0770 "
+                      + "/var/lib/microvms/${name}/notify.vsock; "
+                      + "exit 0; fi; ${pkgs.coreutils}/bin/sleep 0.1; done; "
+                      + "exit 1'")
+                  ];
+                };
+            })
+            microvmPlugins;
 
           # Deliberately NOT microvm.autostart. The plugin's own systemd instance
           # starts `microvm@<id>.service` when the plugin is enabled and stops it

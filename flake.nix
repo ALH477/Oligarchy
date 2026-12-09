@@ -2113,6 +2113,12 @@
         # equivalent), otherwise the inner guest falls back to emulation and the
         # boot budget stops meaning anything.
         plugins-tier2-runtime = oligarchy-plugins.checks.${system}.tier2-runtime;
+        # Same tier-2 claim on the hypervisor the workstation actually ships.
+        # qemu's kernel vhost-vsock and cloud-hypervisor's userspace vsock
+        # behind a unix socket are different transports; both branches of
+        # MicrovmPlugin::connect_guest need their own gate.
+        plugins-tier2-runtime-cloud-hypervisor =
+          oligarchy-plugins.checks.${system}.tier2-runtime-cloud-hypervisor;
 
         # ════════════════════════════════════════════════════════════════════
         # P2P substituter gates. Same reasoning as the plugin gates above: real

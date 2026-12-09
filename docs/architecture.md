@@ -199,7 +199,7 @@ reads the out-of-repo files that advisory exists to catch.
 | `packages.x86_64-linux.malwareScan` | build gate — YARA-scan the system closure |
 | `packages.x86_64-linux.mcp-self-audit` | build gate — verify MCP workspace stays socket-free outside `ports-sec` |
 | `packages.x86_64-linux.trvthnvke-docs` | build gate — every `truth:claim` in `AGENTS.md`, this file and `README.md` still matches the tree (policy: `.trvthnvke.toml`) |
-| `packages.x86_64-linux.plugins-*` | five build gates for the plugin runtime — see §5b |
+| `packages.x86_64-linux.plugins-*` | six build gates for the plugin runtime — see §5b |
 | `packages.x86_64-linux.p2p-*` | nine build gates for the P2P substituter — see §5c |
 | `packages.x86_64-linux.test-*` | the five `tests/default.nix` VM suites — packages, NOT checks, so `nix flake check` stays KVM-free |
 | `packages.x86_64-linux.forge-catalog` | build gate — every forge agent still renders a flake that parses |
@@ -364,7 +364,7 @@ Two structural rules hold the design up:
   `nix build .#plugins-wx-enforcement` boots a real kernel and asserts they
   agree.
 
-Five build gates cover it, all needing KVM and therefore all deliberately
+Six build gates cover it, all needing KVM and therefore all deliberately
 outside `nix flake check`:
 
 | Gate | Proves |
@@ -373,7 +373,8 @@ outside `nix flake check`:
 | `plugins-policy-refusal` | policy refuses at *install* time, not at load time |
 | `plugins-signed-install` | an unprivileged user can install a signed plugin and only a signed one |
 | `plugins-tier1-runtime` | a real `.so` observes the W^X its manifest declared — probing six routes to executable memory, not one |
-| `plugins-tier2-runtime` | a self-JIT plugin gets W+X inside a real microVM **and only inside it** (needs *nested* KVM) |
+| `plugins-tier2-runtime` | a self-JIT plugin gets W+X inside a real microVM **and only inside it**, over qemu's kernel vhost-vsock (needs *nested* KVM) |
+| `plugins-tier2-runtime-cloud-hypervisor` | the same claim on the workstation's cloud-hypervisor, over userspace vsock behind a unix socket, including the socket's group/mode |
 
 `docs/plugins-roadmap.md` is the integration record, including the known
 gaps per stage and a falsification write-up (§4.1) of three W^X bypasses
@@ -520,17 +521,17 @@ job that reads no diff and holds no key — it still runs `nix build` over
 checked-out source, and a Nix build executes that source's own build scripts.
 
 **Why only the agent lane runs in a VM.** Putting every runner in a guest
-looks stricter and breaks `plugins-tier2-runtime`, which already boots a
+looks stricter and breaks the tier-2 gates, each of which already boots a
 microVM inside a NixOS test VM: a runner in a guest puts its inner guest at
-L3, and that gate asserts `/dev/kvm` against a fifteen-second boot budget
-that stops measuring anything under emulation. The gate lane only ever runs
-code already pushed here, so the trigger restriction is the right control
-there. The agent lane is the one that reads untrusted diffs *and* holds
-model API keys, so it gets the disposable guest.
+L3, and those gates assert `/dev/kvm` against a boot budget that stops
+measuring anything under emulation. The gate lane only ever runs code already
+pushed here, so the trigger restriction is the right control there. The agent
+lane is the one that reads untrusted diffs *and* holds model API keys, so it
+gets the disposable guest.
 
-Two hardware facts the module encodes. **Nested KVM** is required by
-`plugins-tier2-runtime` and by nothing else; `custom.ciBuilder` asserts on it
-rather than letting the gate silently degrade, and picks `kvm_amd` vs
+Two hardware facts the module encodes. **Nested KVM** is required by the two
+`plugins-tier2-runtime*` gates and by nothing else; `custom.ciBuilder` asserts
+on it rather than letting them silently degrade, and picks `kvm_amd` vs
 `kvm_intel` from `custom.platform.cpu` instead of hardcoding a vendor.
 **Disk** is sized by `malwareScan`, which realizes the entire system closure
 — 4096 paths / 48.6 GiB by the §3.1 measurement in the P2P roadmap — which is

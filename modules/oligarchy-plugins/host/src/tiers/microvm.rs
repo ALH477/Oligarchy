@@ -237,37 +237,50 @@ fn connect_guest(
     timeout: Duration,
 ) -> Result<UnixStream> {
     let deadline = Instant::now() + timeout;
-    let mut last: Option<anyhow::Error> = None;
     loop {
         // Userspace vsock behind a unix socket.
-        if let Ok(s) = UnixStream::connect(sock) {
-            match vsock_connect(&s, port) {
+        let unix_last: Option<anyhow::Error> = match UnixStream::connect(sock) {
+            Ok(s) => match vsock_connect(&s, port) {
                 Ok(()) => return Ok(s),
-                Err(e) => last = Some(e.context("CONNECT handshake over the VMM's unix socket")),
-            }
-        }
+                Err(e) => Some(e.context("CONNECT handshake over the VMM's unix socket")),
+            },
+            Err(e) => Some(anyhow::Error::new(e).context(format!(
+                "connecting to the VMM's unix socket {}",
+                sock.display()
+            ))),
+        };
         // Kernel vhost-vsock, dialled by context id.
-        if let Some(cid) = cid {
-            match vsock_dial(cid, port) {
+        let vsock_last: Option<anyhow::Error> = match cid {
+            Some(cid) => match vsock_dial(cid, port) {
                 Ok(s) => return Ok(s),
-                Err(e) => last = Some(e),
-            }
-        }
+                Err(e) => Some(e),
+            },
+            None => None,
+        };
         if Instant::now() >= deadline {
             let route = match cid {
-                None => "no cid is known for this plugin, so only the unix-socket \
-                         route was tried — is it a declared plugin?"
-                    .to_string(),
+                None => format!(
+                    "{} was tried; no cid is known for this plugin, so the \
+                     kernel vhost-vsock route was not — is it a declared plugin?",
+                    sock.display()
+                ),
                 Some(c) => format!(
-                    "cid {c} was dialled too. If the hypervisor is qemu or crosvm \
-                     the guest transport is vhost-vsock, which needs the \
-                     vhost_vsock module on the host"
+                    "{} and AF_VSOCK cid {c} were tried. qemu/crosvm use kernel \
+                     vhost-vsock (needs vhost_vsock on the host); \
+                     cloud-hypervisor/firecracker use the unix socket",
+                    sock.display()
                 ),
             };
+            // A socket that exists is the route that matters. Reporting only
+            // the AF_VSOCK error hides the useful failure — a permission
+            // refusal on the VMM's socket is not "does not exist".
+            let last = if sock.exists() {
+                unix_last.or(vsock_last)
+            } else {
+                vsock_last.or(unix_last)
+            };
             return Err(last.unwrap_or_else(|| anyhow::anyhow!("timed out")))
-                .with_context(|| {
-                    format!("no route to the guest: {} does not exist and {route}", sock.display())
-                });
+                .with_context(|| format!("no route to the guest: {route}"));
         }
         std::thread::sleep(Duration::from_millis(50));
     }

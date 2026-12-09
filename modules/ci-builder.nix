@@ -34,13 +34,13 @@ in
   #      and only that lane gets a VM.
   #
   # WHY THE GATE LANE IS NOT ALSO IN A VM. It is tempting to put every runner
-  # inside a guest. Doing so breaks `plugins-tier2-runtime`: that gate already
-  # boots a microVM inside a NixOS test VM, so a runner in a VM puts its inner
-  # guest at L3. Its own test script asserts `test -e /dev/kvm` against a
-  # fifteen-second boot budget whose comment says the budget "stops meaning
-  # anything" under emulation (modules/oligarchy-plugins/flake.nix:530-540).
-  # The gate lane only ever runs code already pushed to this repo, so the
-  # trigger restriction is the appropriate control there and the VM is not.
+  # inside a guest. Doing so breaks the tier-2 gates: each already boots a
+  # microVM inside a NixOS test VM, so a runner in a VM puts its inner guest
+  # at L3. Their test scripts assert `test -e /dev/kvm` against a boot budget
+  # that stops meaning anything under emulation
+  # (modules/oligarchy-plugins/flake.nix). The gate lane only ever runs code
+  # already pushed to this repo, so the trigger restriction is the appropriate
+  # control there and the VM is not.
   # ═══════════════════════════════════════════════════════════════════════════
 
   options.custom.ciBuilder = {
@@ -72,10 +72,11 @@ in
       type = types.bool;
       default = true;
       description = ''
-        Enable nested KVM. Required by `nix build .#plugins-tier2-runtime`,
-        which is the only gate that boots a guest inside a guest — every other
-        VM gate needs plain KVM. The modprobe parameter is selected from
-        custom.platform.cpu rather than hardcoded, so this follows the host.
+        Enable nested KVM. Required by `nix build .#plugins-tier2-runtime` and
+        `nix build .#plugins-tier2-runtime-cloud-hypervisor`, the only gates
+        that boot a guest inside a guest — every other VM gate needs plain
+        KVM. The modprobe parameter is selected from custom.platform.cpu
+        rather than hardcoded, so this follows the host.
 
         Note this is necessary but not sufficient: the CPU must also have
         nested virtualisation enabled in firmware.
@@ -207,13 +208,14 @@ in
           message = ''
             custom.ciBuilder.hostRunner is enabled with
             nestedVirtualisation = false. `nix build .#plugins-tier2-runtime`
-            boots a microVM inside a NixOS test VM and asserts /dev/kvm exists
-            in the inner guest; without nested KVM it falls back to emulation
-            and its fifteen-second boot budget stops meaning anything.
+            and `nix build .#plugins-tier2-runtime-cloud-hypervisor` each boot
+            a microVM inside a NixOS test VM and assert /dev/kvm exists in
+            the inner guest; without nested KVM they fall back to emulation
+            and their boot budgets stop meaning anything.
 
             Either set custom.ciBuilder.nestedVirtualisation = true, or accept
-            that this builder cannot run the tier-2 gate and exclude it from
-            the nightly lane in .github/workflows/gates.yml.
+            that this builder cannot run the tier-2 gates and exclude them
+            from the nightly lane in .github/workflows/gates.yml.
           '';
         }
       ];

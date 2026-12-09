@@ -109,11 +109,15 @@ jobs:
           - plugins-policy-refusal
           - plugins-signed-install
           - plugins-tier1-runtime
-          # The only gate needing NESTED KVM — it boots a microVM inside the
+          # The tier-2 gates need NESTED KVM — each boots a microVM inside the
           # test VM. Fails misleadingly (as a boot-budget timeout) rather than
           # informatively if the host lacks nested virt, which is why
           # modules/ci-builder.nix asserts on it.
           - plugins-tier2-runtime
+          # Same claim on the workstation's actual hypervisor
+          # (cloud-hypervisor): userspace vsock behind a unix socket rather
+          # than qemu's kernel vhost-vsock.
+          - plugins-tier2-runtime-cloud-hypervisor
 
           # P2P substituter: availability without becoming a trust authority.
           - p2p-substituter-protocol

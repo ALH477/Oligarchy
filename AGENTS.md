@@ -73,7 +73,8 @@ Seven lists must agree (miss one → silent `exec failed`): `crates/core/src/all
 nix build .#mcp-self-audit
 nix build .#malwareScan
 nix build .#plugins-wx-enforcement .#plugins-policy-refusal .#plugins-signed-install .#plugins-tier1-runtime
-nix build .#plugins-tier2-runtime          # nested KVM
+nix build .#plugins-tier2-runtime          # nested KVM (qemu)
+ix build .#plugins-tier2-runtime-cloud-hypervisor  # nested KVM (workstation hypervisor)
 nix build .#p2p-substituter-protocol .#p2p-signature-refusal .#p2p-artifact-cache
 nix build .#p2p-two-node .#p2p-swarm .#p2p-no-peer-fallback
 nix build .#p2p-local-signing .#p2p-peer-scope .#p2p-selftest

@@ -456,7 +456,8 @@ Every control is a declarative NixOS option, default-off unless noted. See [`doc
    nix build .#plugins-policy-refusal # prove policy refuses at INSTALL, not at load
    nix build .#plugins-signed-install # prove an unsigned plugin cannot be installed
    nix build .#plugins-tier1-runtime  # run a real plugin, probe its sandbox from inside
-   nix build .#plugins-tier2-runtime  # needs *nested* KVM
+   nix build .#plugins-tier2-runtime  # needs *nested* KVM (qemu)
+   nix build .#plugins-tier2-runtime-cloud-hypervisor  # same on the workstation's cloud-hypervisor
 
    # The P2P substituter — nine gates, because peers are not trusted
    nix build .#p2p-substituter-protocol # a real substitution, end to end

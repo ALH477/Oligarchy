@@ -67,13 +67,15 @@ but deferred · P3 cutover tails · P4+ later/deferred work.
                  stage-2 gap; mechanism is complete and proven.
                  → docs/plugins-roadmap.md "Stage 2 leftovers" (~line 812)  M
 
-[P1] [open]      plugins stage 4 — tier-2 gate exercises qemu only, but the
+[P1] [done]      plugins stage 4 — tier-2 gate exercises qemu only, but the
                  workstation hypervisor is cloud-hypervisor; the transports
-                 differ (kernel vhost-vsock vs userspace-vs-vsock-behind-unix).
-                 Add a second `tier2-runtime` node with hypervisor="cloud-hypervisor"
-                 (nested cloud-hypervisor under the NixOS test driver is the open
-                 question).  L
-                 → docs/plugins-roadmap.md gap 8 (~line 947), tests/tier2-runtime
+                 differ (kernel vhost-vsock vs userspace-vsock-behind-unix).
+                 Added `tier2-runtime-cloud-hypervisor`; it found and fixed a
+                 real bug where cloud-hypervisor's own umask left the vsock
+                 socket 0700, so the host proxy could not connect even though
+                 the guest booted. Both hypervisor gates pass.  L
+                 → docs/plugins-roadmap.md gap 8 (~line 947),
+                   modules/oligarchy-plugins/flake.nix, modules/plugins.nix
 
 [P1] [open]      plugins stage 4 — `cidOf` assigns cids by sorted-position, so
                  adding an early-sorting plugin renumbers every guest. Harmless
@@ -232,6 +234,7 @@ A tracker that lists 2-year-out items rots; these stay linked, not duplicated.
 ---
 
 _Last reconciled: 2026-12-09 @ `65b7872` + P7 steam-sandbox verification
-(feat/forge-sandbox-lockdown post-PR #58). If this header is more than a couple
+(feat/forge-sandbox-lockdown post-PR #58) + P1 cloud-hypervisor tier-2 gate
+(closed; both hypervisor gates pass). If this header is more than a couple
 of weeks behind `git log`, trust the roadmap docs over this file and refresh
 the stale lines._
