@@ -2366,6 +2366,65 @@
             '';
 
         # ════════════════════════════════════════════════════════════════════
+        # Xbox pad desktop binds (home/scripts/xbox-binds.py) unit tests.
+        #
+        # The pure halves are the whole correctness story: the button->key
+        # table, the Guide-chord Super composition (including which keys are
+        # EXCLUDED so a Guide slip cannot become Super+Escape = logout), the
+        # stick deadzone / rstick scaling / trigger notch thresholds, and the
+        # /proc/bus/input/devices pad finder (keyed on VID:PID + js handler,
+        # never on the name). The gate also asserts the passive-read
+        # invariant: no EVIOCGRAB anywhere in the module's CODE (docstrings
+        # are stripped first — the docstring names the ioctl to say it is
+        # never called).
+        #
+        # What is NOT measured, stated rather than implied: that a translated
+        # event actually reaches Hyprland as a bind. That needs /dev/uinput
+        # plus a running compositor, neither of which a sandbox has. The
+        # wiring (Super+F7 bind, waybar module, .local/bin install) is
+        # covered by evaluation of nixos-asher in the eval lane instead.
+        #
+        # The test file does `import xbox_binds`, so the script is copied
+        # under its importable name beside it — same cwd trick as the
+        # gamepad-bluetooth gate above.
+        #
+        # Run on demand:  nix build .#xbox-binds-tests
+        # ════════════════════════════════════════════════════════════════════
+        xbox-binds-tests =
+          pkgs.runCommand "xbox-binds-tests"
+            {
+              nativeBuildInputs = [ pkgs.python3 ];
+              meta = with nixpkgs.lib; {
+                description = "Run the xbox-binds mapping unit tests";
+                license = licenses.bsd3;
+                platforms = platforms.linux;
+              };
+            }
+            ''
+              mkdir -p work
+              # The test file does `import xbox_binds`, so the script is
+              # copied under its importable name; the test file keeps its
+              # test_*.py name only because the cp destination below is
+              # explicit — discovery is not used.
+              cp ${./home/scripts/xbox-binds.py} work/xbox_binds.py
+              cp ${./home/scripts/test_xbox_binds.py} work/test_xbox_binds.py
+              cd work
+              export PYTHONDONTWRITEBYTECODE=1
+              # PYTHONPATH=. : `python3 -m unittest <module>` does not put
+              # the cwd on sys.path in the nix sandbox python; be explicit.
+              PYTHONPATH=. python3 -m unittest -v test_xbox_binds > unittest.log 2>&1 || { cat unittest.log; exit 1; }
+              cat unittest.log
+              ran=$(sed -n 's/^Ran \([0-9]*\) tests\?.*/\1/p' unittest.log)
+              if [ -z "$ran" ] || [ "$ran" -le 0 ]; then
+                echo "xbox-binds-tests: no 'Ran N tests' line found; inspected nothing" >&2
+                exit 1
+              fi
+              mkdir -p $out
+              cp unittest.log $out/
+              echo "ran $ran unit tests" > $out/report.txt
+            '';
+
+        # ════════════════════════════════════════════════════════════════════
         # "A rebuild must not kill the session" — eval-only gate.
         #
         # boot-intro-player.service used to tear down the live Hyprland session

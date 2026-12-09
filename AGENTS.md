@@ -77,6 +77,7 @@ nix build .#plugins-tier2-runtime          # nested KVM
 nix build .#p2p-substituter-protocol .#p2p-signature-refusal .#p2p-artifact-cache
 nix build .#p2p-two-node .#p2p-swarm .#p2p-no-peer-fallback
 nix build .#p2p-local-signing .#p2p-peer-scope .#p2p-selftest
+nix build .#gamepad-bluetooth-tests .#xbox-binds-tests   # pure-python, no KVM, no devices
 cd modules/mcp-servers && cargo test --workspace
 ```
 

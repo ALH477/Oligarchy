@@ -42,6 +42,37 @@ gamepad.
 A udev `SYSTEMD_WANTS` tag starts the oneshot on bluetooth device add. `RUN+=`
 would block the udev daemon, hence the indirection.
 
+## The desktop-binds half
+
+Bonding is only half of "the pad works"; the other half a desktop user feels
+is that the pad does nothing outside games. `xbox-binds`
+(`home/scripts/xbox-binds.py`, installed to `~/.local/bin` by
+`home/scripts/default.nix` when the gaming feature is on) is a **passive**
+uinput translator: it reads the pad's evdev node without ever grabbing it
+(games and Steam Input keep full access) and re-emits selected buttons as
+key/mouse events through a virtual device. Toggle it with **Super+F7** or the
+waybar gamepad icon; the daemon exits by itself when the pad disconnects.
+
+Button map (xpadneo's Linux Gamepad Specification layout): A=Enter, B=Escape,
+X=LeftCtrl, Y=Space, LB/RB=PgUp/PgDn, View=**F14** (wofi launcher), Menu=**F15**
+(control center), Share=Print (screenshot), dpad=arrows, left stick=arrow keys
+(deadzoned, auto-repeat), right stick=mouse motion, triggers=mouse wheel,
+stick clicks=mouse buttons. **Hold Guide** to turn any press into a Super
+chord — Guide+A is Super+Return (terminal), Guide+dpad is Super+HJKL (window
+focus). Escape and the stick clicks are deliberately excluded from chording so
+a slip cannot log the session out. Guide alone is a no-op; it never toggles
+binds, so mashing it mid-game is safe.
+
+The gate is `nix build .#xbox-binds-tests` (also in the gates lane): it covers
+the button→key table, the Guide-chord composition and exclusions, the stick
+and trigger thresholds, the pad finder (keyed on VID:PID + `js` handler, never
+on the name), and asserts the no-grab invariant on the module's code. What it
+cannot cover without hardware and a compositor is that a translated event
+actually reaches Hyprland as a bind — verify with `wev` while pressing a
+button. `/dev/uinput` access comes from `60-steam-input.rules`' `uaccess`
+tag (`hardware.steam-hardware.enable`); the user is deliberately not in the
+`input` group and this must not change.
+
 ## Landmines
 
 ### nixpkgs' `xpadneo` package installs the kernel module and nothing else

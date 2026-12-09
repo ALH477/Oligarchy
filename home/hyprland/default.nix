@@ -585,6 +585,20 @@ in
         (lib.optional (features.enableGaming or false) "$mod, F9, exec, ~/.config/hypr/scripts/gamemode.sh toggle")
         (lib.optional (features.enableGaming or false) "$mod SHIFT, F9, exec, mangohud --dlsym")
 
+        # Xbox pad desktop binds — toggle the passive uinput translator that
+        # turns pad buttons into key/mouse events. Games keep the pad (no
+        # grab); while on, a button both plays in-game AND fires its desktop
+        # action, so hold the Guide button to aim a press at the desktop
+        # (Guide+A = Super+Return, Guide+dpad = Super+HJKL window focus).
+        # The daemon exits by itself when the pad disconnects.
+        (lib.optional (features.enableGaming or false) "$mod, F7, exec, xbox-binds toggle")
+
+        # Bare F14/F15: emitted by the pad's View/Menu buttons through
+        # xbox-binds. Bound without $mod so they fire from the pad alone;
+        # a physical F14/F15 keyboard key would do the same, which is fine.
+        (lib.optional (features.enableGaming or false) ", F14, exec, $menu")
+        (lib.optional (features.enableGaming or false) ", F15, exec, oligarchy-menu")
+
         # Media keybindings
         ", XF86AudioPlay, exec, playerctl play-pause"
         ", XF86AudioPause, exec, playerctl play-pause"

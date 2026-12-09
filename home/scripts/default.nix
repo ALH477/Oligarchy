@@ -778,6 +778,29 @@ in
     source = ./repo-update-check.sh;
   };
 
+  # ══════════════════════════════════════════════════════════════════════
+  # xbox-binds — turn an Xbox pad's buttons into desktop key events.
+  #
+  # Passive uinput translator (games keep the pad; the desktop also sees
+  # key/mouse events). Toggled from Super+F7 / the waybar module; the
+  # daemon auto-exits when the pad disconnects. The script itself is
+  # home/scripts/xbox-binds.py; this wrapper puts the evdev python package
+  # on its interpreter path. Gaming-gated: the pads only exist where
+  # custom.gamepadBluetooth is on (it follows custom.steam.enable).
+  #
+  # /dev/uinput access comes from 60-steam-input.rules' TAG+="uaccess"
+  # (hardware.steam-hardware.enable in configuration.nix), NOT from the
+  # `input` group — configuration.nix deliberately keeps the user out of
+  # it, and this must not change that.
+  # ══════════════════════════════════════════════════════════════════════
+  home.file.".local/bin/xbox-binds" = lib.mkIf (features.enableGaming or false) {
+    executable = true;
+    source = pkgs.writers.writePython3Bin "xbox-binds" {
+      libraries = [ pkgs.python3Packages.evdev ];
+      doCheck = false;
+    } (builtins.readFile ./xbox-binds.py);
+  };
+
   systemd.user.services.repo-update-check = {
     Unit.Description = "Check origin/main for new commits";
     Service = {
