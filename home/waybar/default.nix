@@ -50,6 +50,7 @@ let
       "group/network"
       (lib.optional vpnEnabled "custom/vpn")
       (lib.optional (features.enableGaming or false) "custom/gamemode")
+      (lib.optional (features.enableGaming or false) "custom/xbox-binds")
       "custom/caffeine"
       (lib.optional (features.enableDev or false) "custom/repo-updates")
       "tray"
@@ -300,6 +301,18 @@ let
     #custom-vpn {
       color: ${p.success};
       padding: 0 8px;
+    }
+
+    /* Xbox pad desktop binds (custom/xbox-binds). Only present when on. */
+    #custom-xbox-binds {
+      color: ${p.success};
+      border-color: ${p.success};
+    }
+
+    #custom-xbox-binds:hover {
+      color: ${p.bg};
+      background: ${p.success};
+      border-color: ${p.success};
     }
 
     /* Tray styling */
@@ -618,6 +631,19 @@ in
         interval = 2;
         tooltip = true;
         on-click = "~/.config/hypr/scripts/gamemode.sh toggle";
+      };
+
+      # Always defined; only *referenced* in modules-right when enableGaming
+      # (same lib.mkIf-in-JSON leak reason as custom/gamemode above). The
+      # status subcommand prints waybar JSON: a gamepad icon while the
+      # xbox-binds daemon is translating, empty when it is off.
+      "custom/xbox-binds" = {
+        format = "{}";
+        exec = "xbox-binds status --icon";
+        return-type = "json";
+        interval = 2;
+        tooltip = true;
+        on-click = "xbox-binds toggle";
       };
 
       # Always defined, referenced only when custom.vpn.enable -- same reason

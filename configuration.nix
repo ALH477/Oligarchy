@@ -657,9 +657,13 @@
       #   capSysAdmin = true;  # Required for input capture
       # };
 
-      # Use mkForce to resolve SSH askPassword conflicts (KDE-free askpass;
-      # runs under XWayland, gnome-keyring provides the ssh-agent).
-      programs.ssh.askPassword = lib.mkForce "${pkgs.x11_ssh_askpass}/libexec/x11-ssh-askpass";
+      # SSH askpass GUI. Was x11-ssh-askpass (a 2004-era Athena widget via
+      # XWayland) — functional but looks indistinguishable from a credential
+      # phishing window. lxqt-openssh-askpass is a small Qt dialog, no KDE
+      # deps, matches the qt6ct/Kvantum theming already on remaining Qt apps.
+      # It only appears for a real SSH passphrase prompt; GitHub auth uses
+      # the gh credential helper + keyring and never reaches this dialog.
+      programs.ssh.askPassword = lib.mkForce "${pkgs.lxqt.lxqt-openssh-askpass}/bin/lxqt-openssh-askpass";
 
       # ──────────────────────────────────────────────────────────────────────────
       # CPU security hardening (modules/cpu-security.nix)
@@ -1124,13 +1128,14 @@
       custom.secrets.wifi.enable = lib.mkDefault false;
 
       # Security hardening ladder (modules/security/hardening.nix):
-      # SSH keys-only + fail2ban now; apparmor/auditd flip on after soak.
+      # SSH keys-only + fail2ban now; apparmor/auditd default to mkDefault
+      # (off) so a fresh clone stays light. Deployed hosts flip them on in
+      # ~/.config/oligarchy/local.nix — Phase 6 of docs/security-hardening.md.
       custom.security.hardening = {
         enable = lib.mkDefault false;
         preset = "hardened";
-        # Deferred to Phase 6 of the rollout — enable after a clean soak:
-        apparmor = false;
-        auditd = false;
+        apparmor = lib.mkDefault false;
+        auditd = lib.mkDefault false;
       };
 
       # Strict egress filtering (modules/security/strict-egress.nix) —
@@ -1288,6 +1293,21 @@
         #   peers = [ { host = "127.0.0.1"; port = 7801; dialect = "bare"; } ];
         #   bedrockWs.enable = false;   # vanilla Bedrock /connect on tailscale0:19134
         # };
+      };
+
+      # Haven — self-hosted Discord alternative (services.oligarchyHaven). AGPL-3.0
+      # upstream, built unmodified; see modules/haven/README.md. Reachable over
+      # the tailnet only: binds loopback and port 3000 is admitted on tailscale0
+      # alone, never globally. Voice is peer-to-peer, so no UDP ports/relay.
+      # First registration becomes admin; register `admin` at
+      # https://<host>.<tailnet>.ts.net:3000 (accept the self-signed cert once).
+      services.oligarchyHaven = {
+        enable = false;
+        serverName = "The War Machine";
+        interface = "tailscale0";
+        # port = 3000;
+        # adminUsername = "admin";
+        # sops.enable = true;   # pair with custom.secrets.haven.enable
       };
 
       # Tailscale mesh — join with: sudo tailscale up

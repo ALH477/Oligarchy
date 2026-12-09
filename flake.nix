@@ -33,6 +33,16 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # haven — self-hosted private chat (services.oligarchyHaven). AGPL-3.0 upstream,
+    # built UNMODIFIED from an immutable release tag (never vendored). Opt-in,
+    # defaults OFF, so like android-mirror it declares no always-on unit and
+    # the ISO needs no mkForce. See modules/haven/README.md for the licence
+    # posture (AGPL §13) and the sandbox.
+    haven = {
+      url = "path:./modules/haven";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # windscribe-app — the vendor Windscribe desktop client, helper daemon and
     # CLI (custom.windscribeApp). Repackaged from the upstream GPLv2 release
     # artifact, because upstream's own Linux build drives vcpkg against a
@@ -357,6 +367,7 @@
     , oligarchy-p2p
     , oligarchy-vault
     , reliquary
+    , haven
     , warroom
     , demod-voice
     , mcp-servers
@@ -390,7 +401,7 @@
         inherit inputs nixpkgs-unstable chaotic;
         inherit vm-manager dsp-ctl oligarchy-forge mcp-servers hydramesh;
         inherit nnnvim;
-        inherit demod-talk oligarchy-vault reliquary;
+        inherit demod-talk oligarchy-vault reliquary haven;
       };
 
       # ════════════════════════════════════════════════════════════════════════
@@ -510,6 +521,10 @@
         # USB scrcpy phone-mirror (custom.androidMirror). Opt-in, defaults OFF,
         # so the ISO needs no mkForce. See modules/android-mirror/README.md.
         android-mirror.nixosModules.default
+        # Haven self-hosted chat (services.oligarchyHaven). Opt-in, defaults OFF, no
+        # always-on unit, so the ISO needs no mkForce. AGPL-3.0 upstream built
+        # unmodified; see modules/haven/README.md.
+        haven.nixosModules.default
 
         # Windscribe vendor client (custom.windscribeApp). Opt-in, defaults
         # OFF, and an assertion refuses to run alongside custom.vpn — both take
@@ -1983,6 +1998,16 @@
         #   nix run .#phone-mirror
         phone-mirror = android-mirror.packages.${system}.default;
 
+        # Haven self-hosted chat (AGPL-3.0 upstream, built unmodified). Same
+        # derivation services.oligarchyHaven installs. `haven-smoke` boots it on loopback
+        # and probes /api/version — the "it builds but won't start" gate.
+        #   nix build .#haven
+        #   nix build .#haven-smoke
+        haven = haven.packages.${system}.default;
+        haven-smoke = pkgs.callPackage ./modules/haven/tests/smoke.nix {
+          haven = haven.packages.${system}.default;
+        };
+
         # ════════════════════════════════════════════════════════════════════
         # Run the real Paper + Geyser + Floodgate stack in a scratch directory,
         # as the invoking user, without touching the system:
@@ -2333,6 +2358,65 @@
               ran=$(sed -n 's/^Ran \([0-9]*\) tests\?.*/\1/p' unittest.log)
               if [ -z "$ran" ] || [ "$ran" -le 0 ]; then
                 echo "gamepad-bluetooth-tests: no 'Ran N tests' line found; inspected nothing" >&2
+                exit 1
+              fi
+              mkdir -p $out
+              cp unittest.log $out/
+              echo "ran $ran unit tests" > $out/report.txt
+            '';
+
+        # ════════════════════════════════════════════════════════════════════
+        # Xbox pad desktop binds (home/scripts/xbox-binds.py) unit tests.
+        #
+        # The pure halves are the whole correctness story: the button->key
+        # table, the Guide-chord Super composition (including which keys are
+        # EXCLUDED so a Guide slip cannot become Super+Escape = logout), the
+        # stick deadzone / rstick scaling / trigger notch thresholds, and the
+        # /proc/bus/input/devices pad finder (keyed on VID:PID + js handler,
+        # never on the name). The gate also asserts the passive-read
+        # invariant: no EVIOCGRAB anywhere in the module's CODE (docstrings
+        # are stripped first — the docstring names the ioctl to say it is
+        # never called).
+        #
+        # What is NOT measured, stated rather than implied: that a translated
+        # event actually reaches Hyprland as a bind. That needs /dev/uinput
+        # plus a running compositor, neither of which a sandbox has. The
+        # wiring (Super+F7 bind, waybar module, .local/bin install) is
+        # covered by evaluation of nixos-asher in the eval lane instead.
+        #
+        # The test file does `import xbox_binds`, so the script is copied
+        # under its importable name beside it — same cwd trick as the
+        # gamepad-bluetooth gate above.
+        #
+        # Run on demand:  nix build .#xbox-binds-tests
+        # ════════════════════════════════════════════════════════════════════
+        xbox-binds-tests =
+          pkgs.runCommand "xbox-binds-tests"
+            {
+              nativeBuildInputs = [ pkgs.python3 ];
+              meta = with nixpkgs.lib; {
+                description = "Run the xbox-binds mapping unit tests";
+                license = licenses.bsd3;
+                platforms = platforms.linux;
+              };
+            }
+            ''
+              mkdir -p work
+              # The test file does `import xbox_binds`, so the script is
+              # copied under its importable name; the test file keeps its
+              # test_*.py name only because the cp destination below is
+              # explicit — discovery is not used.
+              cp ${./home/scripts/xbox-binds.py} work/xbox_binds.py
+              cp ${./home/scripts/test_xbox_binds.py} work/test_xbox_binds.py
+              cd work
+              export PYTHONDONTWRITEBYTECODE=1
+              # PYTHONPATH=. : `python3 -m unittest <module>` does not put
+              # the cwd on sys.path in the nix sandbox python; be explicit.
+              PYTHONPATH=. python3 -m unittest -v test_xbox_binds > unittest.log 2>&1 || { cat unittest.log; exit 1; }
+              cat unittest.log
+              ran=$(sed -n 's/^Ran \([0-9]*\) tests\?.*/\1/p' unittest.log)
+              if [ -z "$ran" ] || [ "$ran" -le 0 ]; then
+                echo "xbox-binds-tests: no 'Ran N tests' line found; inspected nothing" >&2
                 exit 1
               fi
               mkdir -p $out
@@ -3946,7 +4030,123 @@
               [ "$fail" -eq 0 ] || { echo "network-posture-contract: FAILED" >&2; exit 1; }
               echo "network-posture-contract: 25 checks passed" | tee -a $out/report.txt
             '';
-      };
+
+        # ════════════════════════════════════════════════════════════════════
+        # blocklists-pinning-contract — eval gate for the sha256 feed pins.
+        #
+        # Three things an eval gate can prove, and one it must not be mistaken
+        # for. It proves (a) the pinFeeds/pins options exist on the module,
+        # (b) pinFeeds=true refuses a configuration whose sources lack pins
+        # (the assertion fires), and (c) pinFeeds=false does NOT refuse —
+        # bootstrap mode must work. What it does NOT prove is that a hash
+        # mismatch at fetch time is rejected; that lives in the VM test
+        # (tests/default.nix -A ip-blocklists) because an eval-only gate over
+        # a fetcher is exactly the windscribe-app failure mode — green
+        # structural assertions over a subsystem that did not work.
+        #
+        # Run on demand:  nix build .#blocklists-pinning-contract
+        # ════════════════════════════════════════════════════════════════════
+        blocklists-pinning-contract =
+          let
+            lib' = nixpkgs.lib;
+            base = self.nixosConfigurations.nixos;
+            override = ms: (base.extendModules { modules = ms; }).config;
+
+            # pinFeeds=true, no pins declared → assertion must fire.
+            # mkForce so the local.nix override (pinFeeds=true with pins) does
+            # not collide — we are testing the assertion, not the merge.
+            noPins = override [
+              {
+                networking.firewall.blocklists = {
+                  enable = lib'.mkForce true;
+                  pinFeeds = lib'.mkForce true;
+                  pins = lib'.mkForce { };
+                  # feeds must be non-empty (assertion) — keep the default 4
+                  # but the local.nix override may have narrowed them; force
+                  # the full set so all 5 source ids are checked.
+                  feeds = lib'.mkForce [ "ipsum" "spamhaus-drop" "blocklist-de" "cins" ];
+                };
+              }
+            ];
+            noPinsRefused = lib'.any
+              (a: !a.assertion && lib'.hasInfix "pinFeeds=true requires every feed" a.message)
+              noPins.assertions;
+
+            # pinFeeds=false, no pins → must NOT refuse (bootstrap mode).
+            bootstrap = override [
+              {
+                networking.firewall.blocklists = {
+                  enable = lib'.mkForce true;
+                  pinFeeds = lib'.mkForce false;
+                  pins = lib'.mkForce { };
+                  feeds = lib'.mkForce [ "ipsum" "spamhaus-drop" "blocklist-de" "cins" ];
+                };
+              }
+            ];
+            bootstrapHasNoPinAssertion = lib'.any
+              (a: !a.assertion && lib'.hasInfix "pinFeeds=true requires every feed" a.message)
+              bootstrap.assertions;
+
+            # pinFeeds=true with all pins present → must NOT refuse.
+            allPinned = override [
+              {
+                networking.firewall.blocklists = {
+                  enable = lib'.mkForce true;
+                  pinFeeds = lib'.mkForce true;
+                  feeds = lib'.mkForce [ "ipsum" "spamhaus-drop" "blocklist-de" "cins" ];
+                  pins = lib'.mkForce {
+                    ipsum-L3 = "70cca73919cf4cbb255241739fb3ec4bbf49a325fe15a9d21cb68499325d4806";
+                    spamhaus-drop-v4 = "389cf225e4fc862c4d78d5a82c871e12d7b95ff6a056992f24b021003c2e68cf";
+                    spamhaus-drop-v6 = "13b02909366ea22be6a27073fda3b6068044a83eac93ad61acdb78f2a388f127";
+                    blocklist-de = "7548cd61983cf8d3e15cf094410c6ef8e3e8ac0e9b521eaadd4fbf1bdbce99a9";
+                    cins = "91f21164c87db5c5fb33ab779e171c594406f7f2341f1d2f2b0503819898d0e9";
+                  };
+                };
+              }
+            ];
+            allPinnedHasNoPinAssertion = lib'.any
+              (a: !a.assertion && lib'.hasInfix "pinFeeds=true requires every feed" a.message)
+              allPinned.assertions;
+
+            payload = pkgs.writeText "blocklists-pinning-contract.json" (builtins.toJSON {
+              pinFeedsOptionExists = allPinned.networking.firewall.blocklists.pinFeeds;
+              pinsOptionExists = allPinned.networking.firewall.blocklists.pins != { };
+              pinTrueNoPinsRefused = noPinsRefused;
+              pinFalseNoPinsAllowed = !bootstrapHasNoPinAssertion;
+              pinTrueAllPinsAllowed = !allPinnedHasNoPinAssertion;
+            });
+          in
+          pkgs.runCommand "blocklists-pinning-contract"
+            {
+              nativeBuildInputs = [ pkgs.jq ];
+              meta = with nixpkgs.lib; {
+                description = "Assert blocklist feed sha256 pins: pinFeeds=true refuses unpinned sources, false allows bootstrap, true+all-pins passes.";
+                license = licenses.bsd3;
+                platforms = platforms.linux;
+              };
+            }
+            ''
+              mkdir -p $out
+              j=${payload}
+              cp "$j" $out/contract.json
+              fail=0
+              want() {
+                if [ "$(jq -r ".$1" "$j")" = true ]; then
+                  echo "PASS  $1" | tee -a $out/report.txt
+                else
+                  echo "FAIL  $1 = $(jq -c ".$1" "$j")" | tee -a $out/report.txt >&2
+                  fail=1
+                fi
+              }
+              want pinFeedsOptionExists
+              want pinsOptionExists
+              want pinTrueNoPinsRefused
+              want pinFalseNoPinsAllowed
+              want pinTrueAllPinsAllowed
+              [ "$fail" -eq 0 ] || { echo "blocklists-pinning-contract: FAILED" >&2; exit 1; }
+              echo "blocklists-pinning-contract: 5 checks passed" | tee -a $out/report.txt
+            '';
+       };
 
       # ════════════════════════════════════════════════════════════════════════
       # Checks & Formatter
