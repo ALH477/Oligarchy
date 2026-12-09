@@ -657,9 +657,13 @@
       #   capSysAdmin = true;  # Required for input capture
       # };
 
-      # Use mkForce to resolve SSH askPassword conflicts (KDE-free askpass;
-      # runs under XWayland, gnome-keyring provides the ssh-agent).
-      programs.ssh.askPassword = lib.mkForce "${pkgs.x11_ssh_askpass}/libexec/x11-ssh-askpass";
+      # SSH askpass GUI. Was x11-ssh-askpass (a 2004-era Athena widget via
+      # XWayland) — functional but looks indistinguishable from a credential
+      # phishing window. lxqt-openssh-askpass is a small Qt dialog, no KDE
+      # deps, matches the qt6ct/Kvantum theming already on remaining Qt apps.
+      # It only appears for a real SSH passphrase prompt; GitHub auth uses
+      # the gh credential helper + keyring and never reaches this dialog.
+      programs.ssh.askPassword = lib.mkForce "${pkgs.lxqt.lxqt-openssh-askpass}/bin/lxqt-openssh-askpass";
 
       # ──────────────────────────────────────────────────────────────────────────
       # CPU security hardening (modules/cpu-security.nix)

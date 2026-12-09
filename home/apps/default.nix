@@ -31,6 +31,19 @@ in
     ./desktop-entries.nix # App launcher entries for Wofi
   ];
 
+  # Floorp is the distro-default browser: Hyprland's $browser launches it
+  # (home/hyprland/default.nix) and xdg opens links in it. Brave stays
+  # installed for sites that insist on Chromium.
+  xdg.mimeApps = {
+    enable = true;
+    defaultApplications = {
+      "text/html" = [ "floorp.desktop" ];
+      "x-scheme-handler/http" = [ "floorp.desktop" ];
+      "x-scheme-handler/https" = [ "floorp.desktop" ];
+      "application/xhtml+xml" = [ "floorp.desktop" ];
+    };
+  };
+
   # ════════════════════════════════════════════════════════════════════════════
   # Mako Notifications
   # ════════════════════════════════════════════════════════════════════════════
@@ -87,6 +100,13 @@ in
       pull.rebase = true;
       push.autoSetupRemote = true;
       core.editor = "nvim";
+      # Route GitHub HTTPS auth through gh's stored credential (backed by
+      # gnome-keyring, unlocked at login via PAM). Without this a git push over
+      # HTTPS has no helper and falls back to whatever askpass GUI is installed
+      # — the ancient x11-ssh-askpass box is exactly that fallback. Declarative
+      # here so a fresh profile keeps working instead of silently losing the
+      # helper the way a ~/.gitconfig-only `gh auth setup-git` does.
+      credential."https://github.com".helper = "${config.programs.gh.package}/bin/gh auth git-credential";
     };
   };
 
@@ -95,11 +115,15 @@ in
     enable = true;
   };
 
-  # GitHub CLI
+  # GitHub CLI. HTTPS protocol: a freshly installed machine has no GitHub SSH
+  # key, and pointing gh at SSH then falling through to git push is what used to
+  # surface the ancient askpass dialog. HTTPS + the credential helper above is
+  # the silent path (token lives in the keyring). SSH still works for anyone
+  # with a key configured — this only sets the default gh picks.
   programs.gh = lib.mkIf (features.enableDev or false) {
     enable = true;
     settings = {
-      git_protocol = "ssh";
+      git_protocol = "https";
     };
   };
 

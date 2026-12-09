@@ -416,7 +416,10 @@ in
       "$mod" = "SUPER";
       "$terminal" = userTerminal;
       "$menu" = "wofi --show drun -I";
-      "$browser" = "brave";
+      # Floorp is the distro-default browser (see configuration.nix system
+      # packages / xdg default below). Brave stays installed for anything that
+      # still wants a Chromium.
+      "$browser" = "floorp";
 
       # Keybindings - complete set (flattened: lib.optional entries nest lists)
       bind = lib.flatten [
@@ -762,7 +765,7 @@ in
         "opacity 0.95 0.90, class:^(Code)$"
         "opacity 1.0 override, fullscreen:1"
         "noborder, fullscreen:1"
-        "idleinhibit fullscreen, class:^(brave-browser|firefox|mpv|vlc)$"
+        "idleinhibit fullscreen, class:^(brave-browser|floorp|firefox|mpv|vlc)$"
       ];
     };
 
