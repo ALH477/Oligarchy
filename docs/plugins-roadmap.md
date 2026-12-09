@@ -728,7 +728,8 @@ written during this stage:
   starts the guest before ExecStart runs and takes it away when the plugin
   stops. Depending on a unit needs no privilege; starting one does.
 - **Every guest got `vsock.cid = 3`**, which works for exactly one plugin. Now
-  assigned by position in the sorted plugin list.
+  derived from the plugin name by `lib/cids.nix` (gap 10), so the assignment
+  survives add/remove/reorder.
 - **The declared-plugins path had never been wired to the runtime.** `plugind
   run <id>` resolved ids against the registry only, so a declared plugin's unit
   started, said "no such plugin", and died — for *every* tier, since stage 1.
@@ -965,12 +966,22 @@ formality.
 9. `vm-manager/` has no microvm.nix dependency today (its four guests are
    quickemu/QEMU), so there is no option collision to resolve — but the two
    will be managing VMs on the same host and that interaction is unexercised.
-10. **`cidOf` assigns cids by position in the sorted plugin list**, so adding a
-    plugin whose name sorts early renumbers every guest after it. Harmless
-    today (the cid is regenerated into `declared.json` by the same rebuild) but
-    it means a cid is not a stable identifier, and anything that starts
-    remembering one — a log, an operator's notes, a firewall rule — will be
-    wrong after an unrelated rebuild.
+10. ~~**`cidOf` assigns cids by position in the sorted plugin list**~~
+    **CLOSED 2026-12-09.** `lib/cids.nix` derives a guest's cid from its name
+    (`3 + the first 30 bits of SHA-256(name)`) instead of its attrset position,
+    so adding an early-sorting plugin or removing an unrelated one leaves every
+    survivor's cid unchanged. The same helper feeds both `microvm.vms.<name>`
+    and `declared.json`, and `plugins-cid-stability` evaluates all three plugin
+    sets through the real module and microvm.nix to prove it.
+
+    This is deliberately not a persistent allocation file. The cid is needed
+    while Nix evaluates and builds the guest runner; runtime state under
+    `/var/lib` is unavailable to that evaluation, and rolling it back with the
+    system would resurrect stale assignments. A name hash is deterministic
+    across rebuilds and rollbacks. The escape hatch is
+    `custom.plugins.declaredPlugins.<name>.vsockCid` for an operator-chosen pin,
+    and the module rejects duplicate cids at eval time rather than letting two
+    guests collide at boot.
 11. **A guest is a full NixOS closure per plugin.** That is the honest cost of
     the tier and not a defect, but nothing warns an operator that enabling
     tier 2 for four plugins means four system closures and four rebuilds.

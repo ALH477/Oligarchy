@@ -41,7 +41,7 @@ pub struct BitTorrentTransport {
     handle: Handle,
     /// Reuses the stage-3 peer surface for discovery and metadata.
     lan: super::lan::LanTransport,
-    peers: Vec<SocketAddr>,
+    peers: super::lan::PeerSet,
     /// Below this, BitTorrent is not consulted at all.
     min_artifact_size: u64,
     scratch: PathBuf,
@@ -53,7 +53,7 @@ impl BitTorrentTransport {
         session: Arc<Session>,
         handle: Handle,
         lan: super::lan::LanTransport,
-        peers: Vec<SocketAddr>,
+        peers: super::lan::PeerSet,
         min_artifact_size: u64,
         scratch: PathBuf,
     ) -> Result<Self> {

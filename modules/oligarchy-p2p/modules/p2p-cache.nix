@@ -45,6 +45,11 @@ let
 
   substituterUrl = "http://${cfg.bindAddress}:${toString cfg.port}";
 
+  mdnsInterfaces = lib.unique (
+    cfg.mdns.interfaces
+    ++ lib.optionals cfg.peer.enable cfg.peer.openFirewall
+  );
+
   configFile = pkgs.writeText "oligarchy-p2p-config.json" (builtins.toJSON {
     bind_address = cfg.bindAddress;
     port = cfg.port;
@@ -58,6 +63,14 @@ let
     serve_from_store = cfg.serveFromStore;
     transport = cfg.transport;
     peers = cfg.peers;
+    mdns = cfg.mdns.enable;
+    mdns_interfaces = mdnsInterfaces;
+    mdns_instance = config.networking.hostName;
+    # A service-specific name, not the workstation's `<host>.local.`. On a
+    # desktop Avahi already owns that name; using it here would make two
+    # responders fight over one A record instead of answering for separate
+    # services.
+    mdns_host = "${config.networking.hostName}.p2p.local.";
     peer_timeout_secs = cfg.peerTimeout;
     peer_listen = if cfg.peer.enable then cfg.peer.listenAddress else null;
     peer_port = cfg.peer.port;
@@ -136,10 +149,12 @@ let
     RestrictRealtime = true;
     RestrictSUIDSGID = true;
     # AF_INET/AF_INET6 for the loopback listener and the upstream client. No
-    # AF_NETLINK, no AF_PACKET, no AF_UNIX — nothing here needs them, including
-    # the store reads, which go through `nix-store --dump` rather than the
-    # daemon socket precisely so this line can stay this short.
-    RestrictAddressFamilies = [ "AF_INET" "AF_INET6" ];
+    # AF_PACKET and no AF_UNIX: store reads go through `nix-store --dump`
+    # rather than the daemon socket precisely so this line can stay this short.
+    # mdns-sd needs AF_NETLINK to enumerate interfaces, so it is present only
+    # when mDNS is actually enabled.
+    RestrictAddressFamilies = [ "AF_INET" "AF_INET6" ]
+      ++ optional cfg.mdns.enable "AF_NETLINK";
     LockPersonality = true;
     # Nothing in this daemon generates code. Unlike the plugin runtime, where
     # this is decided per instance, here it is simply always true.
@@ -281,6 +296,35 @@ in
         change on the egress side. Peers reached over Tailscale work for the
         same reason.
       '';
+    };
+
+    mdns = {
+      enable = mkEnableOption ''
+        mDNS discovery of LAN peers
+
+        Browses `_oligarchy-p2p._tcp.local.` when a peer transport is active,
+        and advertises this host's peer surface when `peer.enable` is on. Static
+        `peers` remain valid and are merged with whatever is discovered
+      '';
+
+      interfaces = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        example = [ "enp0s31f6" "tailscale0" ];
+        description = ''
+          Interfaces on which to browse and advertise. Empty uses the
+          interfaces named in `peer.openFirewall` when the peer surface is on,
+          and is otherwise an error — an explicit list avoids broadcasting
+          mDNS onto every attached network. UDP 5353 is opened on these
+          interfaces only.
+
+          mDNS is not authenticated. Any host on one of these interfaces can
+          advertise an address, so discovery supplies addresses and nothing
+          else: bytes are still verified against signed narinfo, and peer keys
+          are still bounded by `acceptFromPeers`. Trust is not learned from the
+          network.
+        '';
+      };
     };
 
     peerTimeout = mkOption {
@@ -691,12 +735,28 @@ in
         '';
       }
       {
-        assertion = cfg.transport != "lan" || cfg.peers != [ ] || cfg.peer.enable;
+        assertion = cfg.transport != "lan" || cfg.peers != [ ] || cfg.peer.enable || cfg.mdns.enable;
         message = ''
-          custom.p2pCache.transport = "lan" but there are no peers and the peer
-          surface is off, so this host neither fetches from anyone nor serves
-          anyone. Set custom.p2pCache.peers, or enable custom.p2pCache.peer, or
-          leave transport at "none".
+          custom.p2pCache.transport = "lan" but there are no peers, mDNS is off,
+          and the peer surface is off, so this host neither fetches from anyone
+          nor serves anyone. Set custom.p2pCache.peers, enable
+          custom.p2pCache.mdns, enable custom.p2pCache.peer, or leave transport
+          at "none".
+        '';
+      }
+      {
+        assertion = !cfg.mdns.enable || mdnsInterfaces != [ ];
+        message = ''
+          custom.p2pCache.mdns is enabled but names no interfaces. Set
+          custom.p2pCache.mdns.interfaces, or enable custom.p2pCache.peer with
+          peer.openFirewall entries — those interfaces are reused for mDNS.
+        '';
+      }
+      {
+        assertion = !cfg.mdns.enable || cfg.transport != "none" || cfg.peer.enable;
+        message = ''
+          custom.p2pCache.mdns is enabled but there is no peer transport to
+          browse for and no peer surface to advertise, so it would do nothing.
         '';
       }
       {
@@ -836,6 +896,21 @@ in
         builds and runs. That is inherent to serving artifacts and is scoped to
         the interfaces named in peer.openFirewall; there is no authentication.
       ''
+      ++ optional (cfg.mdns.enable) ''
+        custom.p2pCache.mdns is enabled. mDNS is unauthenticated, so any host on
+        ${concatStringsSep ", " mdnsInterfaces} can advertise itself as a peer.
+        That grants no trust: discovered addresses are filtered to private
+        ranges, artifacts are still verified against signed metadata, and peer
+        keys remain bounded by acceptFromPeers.
+      ''
+      ++ optional (cfg.mdns.enable && config.services.avahi.enable) ''
+        custom.p2pCache.mdns and Avahi are both enabled. This host now has two
+        mDNS responders on UDP 5353. They use different service host names, so
+        they do not fight over the workstation's `<host>.local.` record, but
+        this is no longer the "Avahi alone" posture of the base desktop. Leave
+        custom.p2pCache.mdns off and use static peers if that posture is the
+        requirement.
+      ''
       ++ optional (cfg.servePackages != [ ]) ''
         custom.p2pCache.servePackages is set, so this host now holds an Ed25519
         signing key and publishes ${toString (builtins.length cfg.servePackages)}
@@ -917,13 +992,18 @@ in
 
     # Per-interface, never global, and never `trustedInterfaces` — the same
     # shape services.demod-talk and services.dcf-hypr-agent use.
-    networking.firewall.interfaces = lib.genAttrs cfg.peer.openFirewall (_: {
-      # The swarm port travels with the peer surface: a BitTorrent peer that
-      # cannot accept inbound connections can only leech, and a swarm of pure
-      # leeches transfers nothing.
-      allowedTCPPorts = [ cfg.peer.port ]
-        ++ optional (cfg.transport == "bittorrent") cfg.swarm.port;
-    });
+    networking.firewall.interfaces = lib.mkMerge [
+      (lib.genAttrs cfg.peer.openFirewall (_: {
+        # The swarm port travels with the peer surface: a BitTorrent peer that
+        # cannot accept inbound connections can only leech, and a swarm of pure
+        # leeches transfers nothing.
+        allowedTCPPorts = [ cfg.peer.port ]
+          ++ optional (cfg.transport == "bittorrent") cfg.swarm.port;
+      }))
+      (mkIf cfg.mdns.enable (lib.genAttrs mdnsInterfaces (_: {
+        allowedUDPPorts = [ 5353 ];
+      })))
+    ];
 
     # Definitions, not defaults, so they MERGE with nixpkgs' own
     # (cache.nixos.org and its key) rather than replacing them. Upstream stays

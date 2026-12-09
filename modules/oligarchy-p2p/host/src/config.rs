@@ -39,6 +39,14 @@ pub struct Config {
     pub transport: String,
     /// Peers as `ip:port`, private ranges only.
     pub peers: Vec<String>,
+    /// Discover and/or advertise LAN peers over mDNS.
+    pub mdns: bool,
+    /// Interfaces mDNS may use. Empty is rejected: the NixOS module fills it
+    /// from `mdns.interfaces` plus the peer surface's firewall interfaces.
+    pub mdns_interfaces: Vec<String>,
+    /// DNS-SD instance label and host name for this node.
+    pub mdns_instance: String,
+    pub mdns_host: String,
     /// Seconds a peer has to answer before we give up and go upstream.
     pub peer_timeout_secs: u64,
     /// Serve the peer surface on this address, or `null` to serve nobody.
@@ -174,6 +182,23 @@ impl Config {
                 );
             }
         }
+        if self.mdns {
+            if self.mdns_interfaces.is_empty() {
+                bail!(
+                    "mDNS is enabled but no interface is configured; name the \
+                     interfaces it may browse and advertise on"
+                );
+            }
+            if self.mdns_instance.is_empty() || self.mdns_host.is_empty() {
+                bail!("mDNS is enabled but the instance or host name is empty");
+            }
+            if self.transport == "none" && self.peer_listen.is_none() {
+                bail!(
+                    "mDNS is enabled but there is no peer transport to browse for \
+                     and no peer surface to advertise"
+                );
+            }
+        }
         Ok(())
     }
 
@@ -208,6 +233,10 @@ mod tests {
             "serve_from_store": true,
             "transport": "none",
             "peers": [],
+            "mdns": false,
+            "mdns_interfaces": [],
+            "mdns_instance": "test",
+            "mdns_host": "test.local.",
             "peer_timeout_secs": 10,
             "peer_listen": null,
             "peer_port": 5112,
@@ -287,6 +316,28 @@ mod tests {
         let mut v = base();
         v["min_artifact_size"] = "four megs".into();
         assert!(load(v).is_err());
+    }
+
+    #[test]
+    fn refuses_mdns_without_an_interface_or_a_purpose() {
+        let mut v = base();
+        v["mdns"] = true.into();
+        assert!(load(v.clone()).is_err());
+
+        v["mdns_interfaces"] = serde_json::json!(["eth1"]);
+        assert!(load(v).is_err());
+
+        let mut v = base();
+        v["mdns"] = true.into();
+        v["mdns_interfaces"] = serde_json::json!(["eth1"]);
+        v["transport"] = "lan".into();
+        load(v).expect("browsing mDNS is a purpose on its own");
+
+        let mut v = base();
+        v["mdns"] = true.into();
+        v["mdns_interfaces"] = serde_json::json!(["eth1"]);
+        v["peer_listen"] = "0.0.0.0".into();
+        load(v).expect("advertising a peer surface is a purpose on its own");
     }
 
     #[test]

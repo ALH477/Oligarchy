@@ -327,6 +327,12 @@
               testScript = ''
                 machine.wait_for_unit("oligarchy-plugind.service")
 
+                import json
+                declared = json.loads(machine.succeed(
+                    "cat /etc/oligarchy/plugins/declared.json"
+                ))
+                assert declared["wxvm"]["vsock_cid"] == ${toString (cidLib.derive "wxvm")}, declared
+
                 # Nested KVM has to be there, or the guest falls back to
                 # emulation and the boot budget is fiction.
                 machine.succeed("test -e /dev/kvm")
@@ -411,8 +417,125 @@
                 assert "WXPROBE exec=allowed memfd=allowed anon=allowed" in guest, guest
               '';
             };
+
+            # Stable CID evaluation. This uses the real module and microvm.nix,
+            # so it checks both places a cid is consumed: the declared index the
+            # host reads, and the guest runner's microvm.vsock.cid.
+            cidLib = import ./lib/cids.nix { inherit lib; };
+            cidDummyArtifact = nodePkgs.writeTextDir "plugin.toml" "";
+
+            mkCidConfig = plugins: (lib.nixosSystem {
+              inherit system;
+              modules = [
+                ./modules/plugins.nix
+                microvm.nixosModules.host
+                {
+                  nixpkgs.pkgs = nodePkgs;
+                  system.stateVersion = "25.11";
+                  boot.loader.grub.enable = false;
+                  fileSystems."/" = { device = "tmpfs"; fsType = "tmpfs"; };
+                  custom.plugins = {
+                    enable = true;
+                    allowedTiers = [ "wasm" "microvm" ];
+                    allowSelfJit = true;
+                    requireSignature = false;
+                    minTrust = "untrusted";
+                    microvm.enable = true;
+                    declaredPlugins = plugins;
+                  };
+                }
+              ];
+            }).config;
+
+            cidSnapshot = plugins:
+              let
+                config = mkCidConfig plugins;
+              in
+              {
+                declared = lib.mapAttrs (_: d: d.vsock_cid)
+                  (builtins.fromJSON (builtins.unsafeDiscardStringContext
+                    config.environment.etc."oligarchy/plugins/declared.json".text));
+                vms = lib.mapAttrs (_: vm: vm.config.config.microvm.vsock.cid)
+                  config.microvm.vms;
+              };
+
+            mkMicrovm = extra: {
+              artifact = cidDummyArtifact;
+              tier = "microvm";
+              jit = "self";
+              trust = "first-party";
+              autoStart = false;
+            } // extra;
+
+            mkNonMicrovm = {
+              artifact = cidDummyArtifact;
+              tier = "wasm";
+              jit = "host";
+              trust = "first-party";
+              autoStart = false;
+            };
           in
           {
+            # Stable CIDs: a name-derived assignment must survive adding an
+            # early-sorting plugin and removing another. The expected values
+            # are pinned as well as compared, so a change to the hash scheme
+            # fails here instead of silently renumbering every installed guest.
+            cid-stability =
+              let
+                baseline = cidSnapshot {
+                  alpha = mkMicrovm { };
+                  beta = mkMicrovm { };
+                  gamma = mkMicrovm { };
+                };
+                added = cidSnapshot {
+                  aardvark = mkMicrovm { };
+                  alpha = mkMicrovm { };
+                  beta = mkMicrovm { };
+                  gamma = mkMicrovm { };
+                  zeta = mkMicrovm { };
+                  nonmicro = mkNonMicrovm;
+                };
+                removed = cidSnapshot {
+                  alpha = mkMicrovm { };
+                  gamma = mkMicrovm { };
+                };
+                pinned = cidSnapshot {
+                  alpha = mkMicrovm { vsockCid = 42; };
+                };
+                collision = mkCidConfig {
+                  alpha = mkMicrovm { vsockCid = 7; };
+                  beta = mkMicrovm { vsockCid = 7; };
+                };
+                unchanged = before: after: names:
+                  lib.all
+                    (n:
+                      before.declared.${n} == after.declared.${n}
+                      && before.vms.${n} == after.vms.${n}
+                    )
+                    names;
+                checks = {
+                  addToSurviving = unchanged baseline added [ "alpha" "beta" "gamma" ];
+                  removeFromSurviving = unchanged baseline removed [ "alpha" "gamma" ];
+                  explicitPin = pinned.declared.alpha == 42 && pinned.vms.alpha == 42;
+                  nonMicrovmGetsNoCid = added.declared.nonmicro == null;
+                  collisionRefused = lib.any (a: !a.assertion) collision.assertions;
+                  vmMatchesDeclared = lib.all
+                    (n: baseline.declared.${n} == baseline.vms.${n})
+                    (lib.attrNames baseline.declared);
+                  knownValues =
+                    baseline.declared.alpha == 248772272
+                    && baseline.declared.beta == 877552874
+                    && baseline.declared.gamma == 1050499200;
+                };
+                failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) checks);
+              in
+              if failed == [ ]
+              then
+                nodePkgs.runCommand "plugin-cid-stability" { }
+                  "echo 'cid-stability: add/remove do not renumber surviving guests' > $out"
+              else
+                throw "cid-stability failed: ${lib.concatStringsSep ", " failed}";
+
             # The test that matters. A unit test can only prove we BUILT the
             # right BPF; only a kernel can prove it is enforced.
             wx-enforcement = nodePkgs.testers.runNixOSTest {

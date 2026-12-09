@@ -2108,6 +2108,9 @@
         plugins-policy-refusal = oligarchy-plugins.checks.${system}.policy-refusal;
         plugins-signed-install = oligarchy-plugins.checks.${system}.signed-install;
         plugins-tier1-runtime = oligarchy-plugins.checks.${system}.tier1-runtime;
+        # Eval-only: the declared index and microvm runner must assign the same
+        # stable cid when plugins are added, removed, or explicitly pinned.
+        plugins-cid-stability = oligarchy-plugins.checks.${system}.cid-stability;
         # Needs nested virtualisation on the builder: a microVM inside the test
         # VM. `cat /sys/module/kvm_amd/parameters/nested` must be 1 (or the Intel
         # equivalent), otherwise the inner guest falls back to emulation and the
@@ -2139,6 +2142,9 @@
         # a leecher whose only possible source is the seeder — no upstream that
         # resolves, nothing in its store, an empty cache.
         p2p-two-node = oligarchy-p2p.checks.${system}.two-node;
+        # The same peer surface with NO static peer list at all: the leecher
+        # learns the seeder's address from mDNS and nothing else.
+        p2p-mdns = oligarchy-p2p.checks.${system}.mdns;
         # BitTorrent. The swarm gate also asserts the NEGATIVE case — that a
         # below-threshold artifact stays out of a swarm — because this closure's
         # median NAR is 355 KiB and a swarm per NAR would be pathological.

@@ -18,6 +18,7 @@ mod cache;
 mod config;
 mod declared;
 mod decompress;
+mod discovery;
 mod http;
 mod narinfo;
 mod nixhash;
@@ -124,6 +125,16 @@ fn main() -> Result<()> {
                 "(none)".to_string()
             } else {
                 cfg.peers.join(", ")
+            });
+            println!("mDNS        : {}", if cfg.mdns {
+                format!(
+                    "{} as {} ({})",
+                    discovery::SERVICE_TYPE,
+                    cfg.mdns_instance,
+                    cfg.mdns_interfaces.join(", ")
+                )
+            } else {
+                "disabled".to_string()
             });
             println!("peer surface: {}", match &cfg.peer_listen {
                 Some(a) => format!("{a}:{}", cfg.peer_port),
@@ -331,16 +342,23 @@ async fn daemon(cfg: config::Config) -> Result<()> {
         tracing::info!(scope = %peer_scope.describe(), "peer keys are bounded");
     }
 
+    let peer_set = transport::lan::PeerSet::from_static(&cfg.peers)?;
+    let _discovery = discovery::start(&cfg, peer_set.clone())?;
+
     let transport: std::sync::Arc<dyn transport::ArtifactTransport> = match cfg.transport.as_str() {
-        "lan" => std::sync::Arc::new(transport::lan::LanTransport::new(
-            &cfg.peers,
+        "lan" => std::sync::Arc::new(transport::lan::LanTransport::with_peer_set(
+            peer_set.clone(),
             peer_deadline,
             peer_scope.clone(),
-        )?),
+        )),
 
         "bittorrent" => {
             use std::num::NonZeroU32;
-            let lan = transport::lan::LanTransport::new(&cfg.peers, peer_deadline, peer_scope.clone())?;
+            let lan = transport::lan::LanTransport::with_peer_set(
+                peer_set.clone(),
+                peer_deadline,
+                peer_scope.clone(),
+            );
             let scratch = state_dir.join("swarm");
 
             let opts = librqbit::SessionOptions {
@@ -370,10 +388,7 @@ async fn daemon(cfg: config::Config) -> Result<()> {
                 session,
                 tokio::runtime::Handle::current(),
                 lan,
-                cfg.peers
-                    .iter()
-                    .filter_map(|p| p.parse().ok())
-                    .collect(),
+                peer_set.clone(),
                 cache::parse_size(&cfg.min_artifact_size)?,
                 scratch,
             )?)

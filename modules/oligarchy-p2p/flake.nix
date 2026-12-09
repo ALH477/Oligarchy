@@ -692,6 +692,128 @@
             '';
           };
 
+          # ── Gate 4b: mDNS discovery ───────────────────────────────────────
+          # The leecher has no static peers at all. If the path arrives, the
+          # only thing that could have supplied an address is mDNS.
+          mdns = nodePkgs.testers.runNixOSTest {
+            name = "oligarchy-p2p-mdns";
+
+            nodes = {
+              seeder = { pkgs, ... }: {
+                imports = [ ./modules/p2p-cache.nix ];
+                custom.p2pCache = {
+                  enable = true;
+                  registerSubstituter = false;
+                  upstreams = [ ];
+                  servePackages = [ seedProbe ];
+                  signingKeyFile = "/tmp/cache.sec";
+                  peer.enable = true;
+                  peer.openFirewall = [ "eth1" ];
+                  mdns.enable = true;
+                  logLevel = "oligarchy_p2pd=debug";
+                };
+                environment.systemPackages = [ pkgs.curl ];
+                nix.settings.experimental-features = [ "nix-command" "flakes" ];
+                virtualisation.memorySize = 2048;
+                virtualisation.diskSize = 8192;
+              };
+
+              leecher = { pkgs, ... }: {
+                imports = [ ./modules/p2p-cache.nix ];
+                custom.p2pCache = {
+                  enable = true;
+                  registerSubstituter = false;
+                  upstreams = [ "http://127.0.0.1:9" ];
+                  upstreamTimeout = 2;
+                  serveFromStore = false;
+                  transport = "lan";
+                  mdns.enable = true;
+                  mdns.interfaces = [ "eth1" ];
+                  peerTimeout = 30;
+                  trustedPublicKeys = [ gatePublicKey ];
+                  acceptFromPeers = [ seedProbe ];
+                  logLevel = "oligarchy_p2pd=debug";
+                };
+                environment.systemPackages = [ pkgs.curl ];
+                nix.settings.experimental-features = [ "nix-command" "flakes" ];
+                nix.settings.substituters = nixpkgs.lib.mkForce [ ];
+                virtualisation.useNixStoreImage = true;
+                virtualisation.memorySize = 2048;
+                virtualisation.diskSize = 8192;
+              };
+            };
+
+            testScript = ''
+              start_all()
+              seeder.wait_for_unit("multi-user.target")
+              leecher.wait_for_unit("multi-user.target")
+
+              seeder.succeed("printf '%s' '${gateSecretKey}' > /tmp/cache.sec")
+              seeder.succeed("chmod 0400 /tmp/cache.sec")
+              seeder.succeed("systemctl start oligarchy-p2p-seed")
+              seeder.wait_for_unit("oligarchy-p2pd.service")
+              leecher.wait_for_unit("oligarchy-p2pd.service")
+
+              published = seeder.succeed(
+                  "ls /var/lib/oligarchy/p2p/declared"
+              ).split()
+              assert len(published) == 1, published
+              hp = published[0].removesuffix(".narinfo")
+              text = seeder.succeed(
+                  f"cat /var/lib/oligarchy/p2p/declared/{published[0]}"
+              )
+              fields = dict(l.split(": ", 1) for l in text.strip().split("\n"))
+              assert "Sig: p2p-gate-1:" in text, text
+              narhash = fields["NarHash"].split(":")[1]
+              narsize = int(fields["NarSize"])
+              store_path = fields["StorePath"]
+
+              assert "${seederIp}/24" in seeder.succeed("ip -4 addr show eth1")
+              assert '"peers":[]' in leecher.succeed(
+                  "cat /etc/oligarchy/p2p/config.json"
+              ), "the leecher was given a static peer"
+              assert '"mdns":true' in leecher.succeed(
+                  "cat /etc/oligarchy/p2p/config.json"
+              )
+              leecher.fail(f"test -e {store_path}")
+
+              leecher.wait_until_succeeds(
+                  "journalctl -u oligarchy-p2pd --no-pager | "
+                  "grep -q 'mDNS peer set updated'", timeout=90
+              )
+              journal = leecher.succeed("journalctl -u oligarchy-p2pd --no-pager")
+              assert "seeder._oligarchy-p2p._tcp.local." in journal, journal
+
+              got = leecher.succeed(
+                  f"curl -sf --max-time 30 http://127.0.0.1:5111/{hp}.narinfo"
+              )
+              assert "Sig: p2p-gate-1:" in got, got
+              leecher.succeed(
+                  f"curl -sf --max-time 60 -o /tmp/mdns.nar "
+                  f"http://127.0.0.1:5111/nar/{hp}/{narhash}.nar"
+              )
+              assert int(leecher.succeed("stat -c%s /tmp/mdns.nar").strip()) == narsize
+              assert leecher.succeed(
+                  "nix hash file --type sha256 --base32 /tmp/mdns.nar"
+              ).strip() == narhash
+
+              leecher.succeed(
+                  f"nix-store --realise {store_path} --store /tmp/mdns-store "
+                  f"--option substituters http://127.0.0.1:5111 "
+                  f"--option require-sigs true "
+                  f"--option trusted-public-keys '${gatePublicKey}'"
+              )
+              leecher.succeed(f"test -e /tmp/mdns-store{store_path}")
+
+              journal = leecher.succeed("journalctl -u oligarchy-p2pd --no-pager")
+              assert "narinfo from a peer" in journal, journal
+              assert "fetched from a peer" in journal, journal
+
+              print("mdns: with an empty static peer list, the leecher discovered "
+                    "the seeder over mDNS and substituted a signed declared path")
+            '';
+          };
+
           # ── Gate 5: the swarm ──────────────────────────────────────────────
           # BitTorrent's only justification here is parallel multi-peer
           # transfer, so what has to be proven is that artifacts actually move

@@ -77,11 +77,12 @@ but deferred · P3 cutover tails · P4+ later/deferred work.
                  → docs/plugins-roadmap.md gap 8 (~line 947),
                    modules/oligarchy-plugins/flake.nix, modules/plugins.nix
 
-[P1] [open]      plugins stage 4 — `cidOf` assigns cids by sorted-position, so
-                 adding an early-sorting plugin renumbers every guest. Harmless
-                 today (regenerated into declared.json) but a cid is not a stable
-                 identifier — anything that remembers one (log, firewall rule)
-                 breaks on an unrelated rebuild.  M
+[P1] [done]      plugins stage 4 — cids are name-derived (`lib/cids.nix`), not
+                 sorted-position, so add/remove/reorder no longer renumbers a
+                 guest. Explicit `vsockCid` pins/collision escape hatch; duplicate
+                 CID is an eval-time assertion. Gate: `nix build
+                 .#plugins-cid-stability` evaluates declared.json and the
+                 microvm runner config for three plugin sets.  M
                  → docs/plugins-roadmap.md gap 10
 
 [P1] [open]      plugins stage 4 — each tier-2 plugin is a full NixOS closure;
@@ -98,10 +99,11 @@ but deferred · P3 cutover tails · P4+ later/deferred work.
 ## P2 — P2P substituter  (`docs/p2p-substituter-roadmap.md`)
 
 ```
-[P2] [open]      p2p gap 20 — mDNS peer discovery (Avahi `_oligarchy-p2p._tcp`
-                 browse) is designed but unimplemented; peers are a static list.
-                 0-trust-additive: discovery must not weaken rule 2 (trust stays
-                 in Nix).  L
+[P2] [done]      p2p gap 20 — mDNS peer discovery (`_oligarchy-p2p._tcp`) now
+                 browses and advertises via pure-Rust mdns-sd. Addresses only:
+                 filtered to private ranges, merged with static peers, capped
+                 at 64, still bounded by rule 2 (trust stays in Nix). Gate:
+                 `nix build .#p2p-mdns` (leecher has no static peers).  L
                  → docs/p2p-substituter-roadmap.md gap 20
 
 [P2] [open]      p2p gap 37 — `acceptFromPeers` can't express "everything in that
@@ -235,6 +237,8 @@ A tracker that lists 2-year-out items rots; these stay linked, not duplicated.
 
 _Last reconciled: 2026-12-09 @ `65b7872` + P7 steam-sandbox verification
 (feat/forge-sandbox-lockdown post-PR #58) + P1 cloud-hypervisor tier-2 gate
-(closed; both hypervisor gates pass). If this header is more than a couple
-of weeks behind `git log`, trust the roadmap docs over this file and refresh
-the stale lines._
+(closed; both hypervisor gates pass) + P2 mDNS discovery (closed; `.#p2p-mdns`
+passes, along with the full p2p subflake check) + P1 stable plugin cids
+(closed; `.#plugins-cid-stability` plus both tier-2 hypervisor gates). If this
+header is more than a couple of weeks behind `git log`, trust the roadmap docs
+over this file and refresh the stale lines._

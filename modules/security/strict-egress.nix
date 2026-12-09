@@ -211,6 +211,7 @@ let
 
         meta l4proto icmp accept
         meta l4proto ipv6-icmp accept
+        meta l4proto igmp accept
 
         udp dport { ${concatMapStringsSep ", " toString mandatoryUdpPorts} } accept
 

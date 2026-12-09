@@ -24,6 +24,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "io-util"] }
 futures-util = { version = "0.3", default-features = false }
 async-stream = "0.3"
+mdns-sd = { version = "0.22.1", default-features = false }
 bytes = "1"
 libc = "0.2"
 tokio-util = { version = "0.7", features = ["io", "io-util"] }

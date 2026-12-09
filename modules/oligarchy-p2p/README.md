@@ -289,6 +289,17 @@ allows statically, which is why a LAN swarm needs no firewall change on the
 egress side — and why accepting a routable peer would quietly step outside a
 control the operator thinks they have.
 
+`custom.p2pCache.mdns` adds discovery on top of the static list. It is
+addresses only: `_oligarchy-p2p._tcp.local.` is browsed with pure-Rust
+`mdns-sd`, every result passes the same private-range check, and discovered
+peers are merged with `peers` and capped. Nothing about discovery extends
+trust — a peer still has to present metadata Nix will verify, and a peer key is
+still bounded by `acceptFromPeers`. `mdns.interfaces` is explicit (or inherits
+`peer.openFirewall`), and only those interfaces get UDP 5353. The service uses
+a `<hostname>.p2p.local.` host name, so it does not collide with Avahi's
+`<hostname>.local.`; enabling both means two mDNS responders and the module
+warns about it.
+
 Peers supply metadata as well as bytes, and must: a NAR cannot be verified
 without the signed `NarHash`, and that lives in a narinfo. What comes back is
 upstream's narinfo verbatim — signature intact — with a re-check that it names
@@ -326,6 +337,7 @@ roadmap's Known gap 1.
 | `host/src/decompress.rs` | xz / zstd, statically linked, no system libraries |
 | `host/src/nixstore.rs` | `nix-store --dump`, and why it is the old CLI |
 | `host/src/peer.rs` | The peer surface: the three rules that keep it from becoming a proxy |
+| `host/src/discovery.rs` | mDNS browse/advertise: addresses only, private-range filtered, capped |
 | `host/src/transport/mod.rs` | The `ArtifactTransport` trait and `NullTransport` |
 | `host/src/transport/lan.rs` | LAN peers over plain HTTP, and the private-range check |
 | `host/src/transport/bittorrent.rs` | The swarm, and why discovery is not BitTorrent's |
@@ -336,7 +348,7 @@ roadmap's Known gap 1.
 ## Verify it actually works
 
 ```console
-nix build .#oligarchy-p2pd          # 32 unit tests run in checkPhase
+nix build .#oligarchy-p2pd          # unit tests run in checkPhase
 nix flake check                     # + nixpkgs-fmt
 
 # From the repo root — real VMs, slow, run on demand:
@@ -344,6 +356,7 @@ nix build .#p2p-substituter-protocol
 nix build .#p2p-signature-refusal
 nix build .#p2p-artifact-cache
 nix build .#p2p-two-node
+nix build .#p2p-mdns                   # no static peers on the leecher
 nix build .#p2p-swarm
 nix build .#p2p-local-signing        # a host seeds what it BUILT; refused without the key
 nix build .#p2p-peer-scope           # a peer key vouches only for the packages you named

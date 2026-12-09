@@ -18,9 +18,11 @@ use super::{ArtifactRef, ArtifactTransport, PeerRef, TransportStatus};
 use crate::cache::Slot;
 use crate::verify::Verifier;
 use anyhow::{bail, Context, Result};
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 /// Is this an address a LAN peer may legitimately have?
@@ -44,8 +46,98 @@ pub fn is_lan_address(ip: &IpAddr) -> bool {
     }
 }
 
+const MAX_DISCOVERED_PEERS: usize = 64;
+
+#[derive(Clone)]
+pub(crate) struct PeerSet {
+    static_peers: Arc<Vec<SocketAddr>>,
+    discovered: Arc<RwLock<BTreeMap<String, Vec<SocketAddr>>>>,
+}
+
+impl PeerSet {
+    pub(crate) fn from_static(peers: &[String]) -> Result<Self> {
+        let mut addrs = Vec::new();
+        for p in peers {
+            let addr: SocketAddr = p
+                .parse()
+                .with_context(|| format!("peer {p:?} is not an ip:port"))?;
+            if !is_lan_address(&addr.ip()) {
+                tracing::error!(
+                    peer = %addr,
+                    "REFUSED a peer outside the private address ranges; \
+                     the LAN transport does not leave the local network"
+                );
+                continue;
+            }
+            if !addrs.contains(&addr) {
+                addrs.push(addr);
+            }
+        }
+        Ok(Self {
+            static_peers: Arc::new(addrs),
+            discovered: Arc::new(RwLock::new(BTreeMap::new())),
+        })
+    }
+
+    pub(crate) fn replace(&self, service: &str, addrs: Vec<SocketAddr>) -> usize {
+        let mut addrs: Vec<SocketAddr> = addrs
+            .into_iter()
+            .filter(|a| is_lan_address(&a.ip()))
+            .collect();
+        addrs.sort();
+        addrs.dedup();
+
+        let mut discovered = self
+            .discovered
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
+        discovered.remove(service);
+        if !addrs.is_empty() {
+            let used: usize = discovered.values().map(Vec::len).sum();
+            if used < MAX_DISCOVERED_PEERS {
+                addrs.truncate(MAX_DISCOVERED_PEERS - used);
+                discovered.insert(service.to_string(), addrs);
+            }
+        }
+        discovered.values().map(Vec::len).sum()
+    }
+
+    pub(crate) fn remove(&self, service: &str) -> bool {
+        self.discovered
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(service)
+            .is_some()
+    }
+
+    pub(crate) fn snapshot(&self) -> Vec<SocketAddr> {
+        let mut out = (*self.static_peers).clone();
+        let discovered = self.discovered.read().unwrap_or_else(|e| e.into_inner());
+        for addrs in discovered.values() {
+            for addr in addrs {
+                if !out.contains(addr) {
+                    out.push(*addr);
+                }
+            }
+        }
+        out
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.snapshot().len()
+    }
+
+    #[cfg(test)]
+    fn from_addrs(addrs: Vec<SocketAddr>) -> Self {
+        Self {
+            static_peers: Arc::new(addrs),
+            discovered: Arc::new(RwLock::new(BTreeMap::new())),
+        }
+    }
+}
+
 pub struct LanTransport {
-    peers: Vec<SocketAddr>,
+    peers: PeerSet,
     client: ureq_like::Client,
     /// What a peer key may vouch for. Applied here, in the loop, rather than
     /// only by the caller — see `narinfo`.
@@ -63,29 +155,26 @@ impl LanTransport {
         connect_timeout: Duration,
         scope: crate::scope::PeerScope,
     ) -> Result<Self> {
-        let mut ok = Vec::new();
-        for p in peers {
-            let addr: SocketAddr = p
-                .parse()
-                .with_context(|| format!("peer {p:?} is not an ip:port"))?;
-            if !is_lan_address(&addr.ip()) {
-                tracing::error!(
-                    peer = %addr,
-                    "REFUSED a peer outside the private address ranges; \
-                     the LAN transport does not leave the local network"
-                );
-                continue;
-            }
-            ok.push(addr);
-        }
-        Ok(Self {
-            peers: ok,
-            client: ureq_like::Client::new(connect_timeout),
+        Ok(Self::with_peer_set(
+            PeerSet::from_static(peers)?,
+            connect_timeout,
             scope,
-        })
+        ))
     }
 
-}
+    pub(crate) fn with_peer_set(
+        peers: PeerSet,
+        connect_timeout: Duration,
+        scope: crate::scope::PeerScope,
+    ) -> Self {
+        Self {
+            peers,
+            client: ureq_like::Client::new(connect_timeout),
+            scope,
+        }
+    }
+
+    }
 
 impl LanTransport {
     /// A peer's BitTorrent port, from its `/peer/v1/info`.
@@ -146,7 +235,7 @@ impl ArtifactTransport for LanTransport {
 
     fn discover(&self, art: &ArtifactRef, deadline: Duration) -> Vec<PeerRef> {
         let mut found = Vec::new();
-        for p in &self.peers {
+        for p in self.peers.snapshot() {
             let url = format!(
                 "http://{p}/peer/v1/have/{}/{}",
                 art.hash_part,
@@ -201,7 +290,7 @@ impl ArtifactTransport for LanTransport {
     }
 
     fn narinfo(&self, hash_part: &str, deadline: Duration) -> Option<String> {
-        for p in &self.peers {
+        for p in self.peers.snapshot() {
             let url = format!("http://{p}/peer/v1/narinfo/{hash_part}");
             match self.client.get_text(&url, deadline, 1 << 20) {
                 Ok(Some(text)) => {
@@ -241,11 +330,11 @@ impl ArtifactTransport for LanTransport {
     }
 
     fn status(&self) -> TransportStatus {
+        let peers = self.peers.snapshot();
         TransportStatus {
             name: "lan".into(),
-            peers_known: self.peers.len(),
-            peers_reachable: self
-                .peers
+            peers_known: peers.len(),
+            peers_reachable: peers
                 .iter()
                 .filter(|p| {
                     self.client
@@ -253,8 +342,7 @@ impl ArtifactTransport for LanTransport {
                         .unwrap_or(false)
                 })
                 .count(),
-            detail: self
-                .peers
+            detail: peers
                 .iter()
                 .map(|p| p.to_string())
                 .collect::<Vec<_>>()
@@ -497,5 +585,52 @@ mod tests {
             LanTransport::new(&["not-an-address".into()], Duration::from_secs(1), Default::default())
                 .is_err()
         );
+    }
+
+    #[test]
+    fn discovered_peers_merge_with_static_and_are_removed() {
+        let peers = PeerSet::from_addrs(vec!["192.168.1.2:5112".parse().unwrap()]);
+        let n = peers.replace(
+            "seeder._oligarchy-p2p._tcp.local.",
+            vec![
+                "192.168.1.3:5112".parse().unwrap(),
+                "8.8.8.8:5112".parse().unwrap(),
+                "192.168.1.3:5112".parse().unwrap(),
+            ],
+        );
+        assert_eq!(n, 1);
+        assert_eq!(
+            peers.snapshot(),
+            vec![
+                "192.168.1.2:5112".parse().unwrap(),
+                "192.168.1.3:5112".parse().unwrap(),
+            ]
+        );
+        assert!(peers.remove("seeder._oligarchy-p2p._tcp.local."));
+        assert!(!peers.remove("seeder._oligarchy-p2p._tcp.local."));
+        assert_eq!(peers.len(), 1);
+    }
+
+    #[test]
+    fn a_discovered_peer_list_is_bounded() {
+        let peers = PeerSet::from_addrs(Vec::new());
+        let many: Vec<SocketAddr> = (0..MAX_DISCOVERED_PEERS + 10)
+            .map(|i| SocketAddr::from(([10, 0, (i / 250) as u8, (i % 250) as u8 + 1], 5112)))
+            .collect();
+        assert_eq!(peers.replace("a", many), MAX_DISCOVERED_PEERS);
+        assert_eq!(peers.len(), MAX_DISCOVERED_PEERS);
+
+        assert_eq!(
+            peers.replace("b", vec!["192.168.1.9:5112".parse().unwrap()]),
+            MAX_DISCOVERED_PEERS
+        );
+        assert_eq!(peers.len(), MAX_DISCOVERED_PEERS);
+
+        peers.replace("a", Vec::new());
+        assert_eq!(
+            peers.replace("b", vec!["192.168.1.9:5112".parse().unwrap()]),
+            1
+        );
+        assert_eq!(peers.snapshot(), vec!["192.168.1.9:5112".parse().unwrap()]);
     }
 }

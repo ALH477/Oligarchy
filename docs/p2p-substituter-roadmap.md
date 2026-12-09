@@ -296,7 +296,7 @@ One stage per commit. Each stage's gate must be green before the next starts.
 | 0 | Validation spikes; no repo changes | all five answered, four risks retired | **DONE** |
 | 1 | Sub-flake + loopback adapter, pass-through proxy, no transport | `nix build .#p2p-substituter-protocol` and `.#p2p-signature-refusal` | **DONE** |
 | 2 | Local artifact cache + `nix-store --dump` serving + the uncompressed-NAR canonicalisation | `nix build .#p2p-artifact-cache` — a corrupt body is refused *before* Nix sees a byte | **DONE** |
-| 3 | `ArtifactTransport` + `LanTransport` over the peer surface, static peers | `nix build .#p2p-two-node` — the repo's first multi-node test | **DONE** (mDNS deferred, gap 20) |
+| 3 | `ArtifactTransport` + `LanTransport` over the peer surface, static peers plus mDNS discovery | `nix build .#p2p-two-node` and `.#p2p-mdns` — the second has no static peers at all | **DONE** (mDNS: gap 20) |
 | 4 | `BitTorrentTransport` (librqbit, `initial_peers`, `disable_trackers`) | `nix build .#p2p-swarm` and `.#p2p-no-peer-fallback` | **DONE** |
 | 5 | `servePackages` — a host seeds what it **built**, signed by its own key | `nix build .#p2p-local-signing` — a consumer accepts it only because the key is trusted, and refuses it when it is not | **DONE** |
 | 6 | `acceptFromPeers` — bound what a peer key may vouch for; `selftest`; MCP `net` wiring | `nix build .#p2p-peer-scope` and `.#p2p-selftest` — the second breaks each guarantee in turn and asserts it is noticed | **DONE** |
@@ -589,15 +589,31 @@ a slot a concurrent fetch was writing.
 
 **Stage 3 leftovers**
 
-20. **mDNS discovery is not implemented; peers are a static list.** The stage
-    was specified with Avahi `_oligarchy-p2p._tcp` browsing. It is deferred
-    rather than done because the load-bearing half — the transport, the peer
-    surface and the verification — is what the two-node gate proves, and adding
-    a multicast dependency to that gate would have made a flaky discovery
-    mechanism able to fail a test about byte transfer. Static peers are also
-    what a fixed set of household machines actually wants. When it lands it
-    should be `mdns-sd` (pure Rust, no D-Bus, so no `AF_UNIX` in
-    `RestrictAddressFamilies`) rather than shelling out to `avahi-browse`.
+20. ~~**mDNS discovery is not implemented; peers are a static list.**~~
+    **CLOSED.** `custom.p2pCache.mdns` browses and advertises
+    `_oligarchy-p2p._tcp.local.` with `mdns-sd` (pure Rust, no D-Bus, so no
+    `AF_UNIX`). Discovery supplies **addresses only**: each is filtered through
+    `is_lan_address`, merged with the static list, and every fetch still passes
+    the same narinfo, scope and signed-hash checks. The discovered set is
+    capped at 64 addresses, and entries are dropped on `ServiceRemoved`.
+
+    `mdns.interfaces` names the interfaces and defaults to
+    `peer.openFirewall` when the peer surface is on; UDP 5353 is opened on
+    those interfaces only. `mdns-sd` enumerates interfaces with `AF_NETLINK`,
+    so the daemon sandbox gains that family **only when mDNS is enabled**.
+    `strict-egress` already allows UDP 5353; its output chain now also permits
+    IGMP, without which a snooping switch may not forward multicast to the
+    host. The service host is `<hostname>.p2p.local.`, not the workstation's
+    `<hostname>.local.`, so a desktop that runs Avahi does not get two
+    responders fighting over one A record. It is still a second responder,
+    which the module warns about: the base desktop's "Avahi alone" posture and
+    p2p mDNS are alternatives, not something to enable silently.
+
+    The original reason for deferring still holds: `.#p2p-mdns` is a separate
+    gate from `.#p2p-two-node`, so multicast behavior cannot make the byte-
+    transfer gate flaky. The mDNS gate gives the leecher **no static peers**;
+    if the signed declared path arrives, mDNS is the only thing that could have
+    supplied the address.
 21. ~~**A peer can only serve metadata it has itself resolved, and that bounds
     what it can seed.**~~ **CLOSED by stage 5 — see below.** The peer surface never goes upstream on a peer's behalf
     (rule 1 in `peer.rs`), so `GET /peer/v1/narinfo/<hp>` answers only from the
@@ -644,7 +660,10 @@ a slot a concurrent fetch was writing.
     belongs with stage 4.
 24. **No peer is ever marked bad.** A peer that fails verification is retried on
     the next request. With a static, hand-written peer list that is the right
-    behaviour; with discovery it is not.
+    behaviour; with mDNS it is reachable from a hostile LAN, and the 64-address
+    cap bounds the blast radius without solving it. A bad-peer cache (short TTL,
+    drop on repeated verification failure) is the missing piece; it was not
+    needed to make discovery trust-safe, only to make it pleasant.
 25. **`provide`/`remove` are absent from `ArtifactTransport` on purpose.** For
     the LAN transport, being reachable is the announcement, so both would be
     no-ops — and a trait method whose only implementation does nothing teaches

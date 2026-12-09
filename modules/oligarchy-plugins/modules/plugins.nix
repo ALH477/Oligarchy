@@ -79,6 +79,17 @@ let
         description = "Start on boot via the generated wants= entry.";
       };
 
+      vsockCid = mkOption {
+        type = types.nullOr (types.ints.between 3 4294967294);
+        default = null;
+        description = ''
+          Stable vsock context id for a tier=microvm guest. Null derives one
+          from the plugin name, so adding, removing or reordering other plugins
+          does not renumber this guest. Set it to pin a chosen id or to resolve
+          the rare hash collision; the module refuses duplicate ids.
+        '';
+      };
+
       settings = mkOption {
         type = types.attrsOf types.str;
         default = { };
@@ -151,16 +162,17 @@ let
   enabledPlugins = filterAttrs (_: p: p.autoStart) cfg.declaredPlugins;
 
   # Context IDs must be unique per guest, and 0/1/2 are reserved (hypervisor,
-  # loopback, host). Assigned by position in the sorted name list so it is
-  # deterministic across rebuilds rather than dependent on attrset iteration
-  # order. Needed in two places — the guest's own microvm.vsock.cid, and the
-  # declared index the host reads to know how to reach it — so it lives here
-  # rather than inside either.
+  # loopback, host). Derived from the plugin's name, not its position in the
+  # attrset, so adding or removing an unrelated plugin cannot renumber it. The
+  # same mapping feeds both the guest's microvm.vsock.cid and the declared index
+  # the host reads to reach it.
   microvmPlugins = filterAttrs (_: p: p.tier == "microvm") cfg.declaredPlugins;
-  cidOf = name:
-    3 + lib.lists.findFirstIndex (n: n == name)
-      (throw "unreachable: ${name} is not a microvm plugin")
-      (lib.attrNames microvmPlugins);
+  cidLib = import ../lib/cids.nix { inherit lib; };
+  cidOf = cidLib.cidOf microvmPlugins;
+  duplicateCids = cidLib.duplicateCids microvmPlugins;
+  duplicateCidNames = lib.unique (lib.concatMap
+    (cid: lib.attrNames (lib.filterAttrs (name: _: cidOf name == cid) microvmPlugins))
+    duplicateCids);
 
   # "The bwrap tiers" governs which systemd directives a drop-in needs, whether
   # bubblewrap belongs on a unit's PATH, and which tiers get compiled into
@@ -676,6 +688,25 @@ in
                 custom.plugins: a declared plugin uses tier = "microvm" but
                 custom.plugins.microvm.enable is false, so no guest would be
                 generated and the plugin would fail to load at runtime.
+              '';
+            }
+            {
+              assertion = duplicateCids == [ ];
+              message = ''
+                custom.plugins: duplicate microvm vsock CID(s)
+                ${concatStringsSep ", " (map toString duplicateCids)} for
+                ${concatStringsSep ", " duplicateCidNames}. Set
+                custom.plugins.declaredPlugins.<name>.vsockCid to distinct
+                values for those plugins.
+              '';
+            }
+            {
+              assertion = lib.all (p: p.tier == "microvm" || p.vsockCid == null)
+                (lib.attrValues cfg.declaredPlugins);
+              message = ''
+                custom.plugins: vsockCid is only meaningful for tier=microvm.
+                Remove it from the non-microvm plugin, or the setting will be
+                silently ignored.
               '';
             }
             {

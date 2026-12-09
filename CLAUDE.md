@@ -129,6 +129,7 @@ nix build .#plugins-wx-enforcement  # boot a real kernel; assert the plugin tier
 nix build .#plugins-policy-refusal  # assert plugin policy refuses at install time, not at load time
 nix build .#plugins-signed-install  # assert an unprivileged user can install a signed plugin and only a signed one
 nix build .#plugins-tier1-runtime   # run a REAL native plugin; assert it observes the W^X its manifest declared
+nix build .#plugins-cid-stability   # eval-only: adding/removing/reordering plugins must not renumber microvm guests
 nix build .#plugins-tier2-runtime   # boot a real microVM; assert a self-JIT plugin gets W+X inside it and only inside it
 nix build .#p2p-substituter-protocol # boot a VM; run a real substitution through the P2P adapter
 nix build .#p2p-signature-refusal    # assert the adapter never becomes a trust authority

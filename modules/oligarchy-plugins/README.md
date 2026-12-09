@@ -190,8 +190,9 @@ examples/                     five manifests + README.md indexing them. Start at
 
 ## Verify it actually works
 
-Six VM tests, all needing KVM. A unit test can only prove we *built* the right
-BPF program, so every claim that matters is asserted against a booted kernel:
+Six VM tests, all needing KVM, plus one eval-only CID check. A unit test can
+only prove we *built* the right BPF program, so every claim that matters is
+asserted against a booted kernel:
 
 | Check | Asserts |
 |---|---|
@@ -199,8 +200,15 @@ BPF program, so every claim that matters is asserted against a booted kernel:
 | `policy-refusal` | policy refuses at install time, not at load time |
 | `signed-install` | an unprivileged user installs a signed plugin and cannot install an unsigned one — including a *content-addressed* unsigned one, which is the case that made an earlier version of this test worthless |
 | `tier1-runtime` | a real `.so`, dlopen'd inside bwrap after Landlock and seccomp are applied, reports what the kernel actually permits — across **six** routes to executable memory |
+| `cid-stability` | eval-only: adding, removing or reordering plugins leaves every surviving microvm guest's cid unchanged in both `declared.json` and the microvm runner; a duplicate cid is refused at eval |
 | `tier2-runtime` | a self-JIT plugin gets W+X inside a real microVM and only inside it, with qemu's kernel vhost-vsock (needs *nested* KVM) |
 | `tier2-runtime-cloud-hypervisor` | the same tier-2 claim on the workstation's cloud-hypervisor, whose userspace vsock socket must be made group-accessible to the host proxy |
+
+`cid-stability` also pins the derived values for a few known names, so a future
+change to the hash scheme fails the gate instead of silently renumbering every
+installed guest. Cids come from `lib/cids.nix`, not from the sorted plugin list;
+`declaredPlugins.<name>.vsockCid` remains as the explicit pin and the way to
+resolve a collision.
 
 `tier1-runtime` probes six routes rather than one for a reason worth stating:
 the first version asked only about `mprotect(PROT_EXEC)` and `memfd_create` —
@@ -281,10 +289,10 @@ integrated, and gated. What the original caveats turned into:
   the linker needs an explicit `HasSelf<T>` projection, and `wasmtime::Error` is
   no longer a `std::error::Error`.
 - **`microvm.nix`'s `vsock.cid`**, stubbed as `null` for host assignment, turned
-  out to need real assignment: the module allocates one per guest by position in
-  the sorted plugin list and publishes it in `declared.json`, because the host
-  needs it to dial a qemu guest over kernel vhost-vsock — the userspace-vsock
-  unix socket the original assumed is a cloud-hypervisor/firecracker detail.
+  out to need real assignment: `lib/cids.nix` derives one per guest from its
+  name and publishes it in `declared.json`, because the host needs it to dial a
+  qemu guest over kernel vhost-vsock — the userspace-vsock unix socket the
+  original assumed is a cloud-hypervisor/firecracker detail.
 - **`Cargo.lock`** exists.
 
 `cargo test` still covers what does not need a kernel — the manifest invariants,
