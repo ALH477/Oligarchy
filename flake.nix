@@ -4158,7 +4158,7 @@
               [ "$fail" -eq 0 ] || { echo "blocklists-pinning-contract: FAILED" >&2; exit 1; }
               echo "blocklists-pinning-contract: 5 checks passed" | tee -a $out/report.txt
             '';
-       };
+      };
 
       # ════════════════════════════════════════════════════════════════════════
       # Checks & Formatter
