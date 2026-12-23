@@ -165,7 +165,7 @@ jobs:
         run: |
           set -euo pipefail
           rc=0
-          for host in nixos nixos-asher nixos-fw13 nixos-intel nixos-optimus builder; do
+          for host in nixos nixos-asher nixos-fw13 nixos-intel nixos-optimus nixos-generic builder; do
             printf '\n=== %s ===\n' "$host"
             if drv=$(nix eval --raw --no-update-lock-file \
                        ".#nixosConfigurations.${host}.config.system.build.toplevel.drvPath"); then
@@ -240,6 +240,13 @@ jobs:
       # forward table that admits UDP/ICMP to the guest and drops the rest.
       - name: nix build .#dsp-route-contract
         run: nix build --no-update-lock-file --print-build-logs .#dsp-route-contract
+
+      # platform-contract: nixos-generic is hardware-neutral (framework off,
+      # gpu "auto", no Framework 16 PCI id or ROCm override, no fw-fanctrl,
+      # no usbcore.autosuspend=-1) and the five existing targets still resolve
+      # their framework / gpu / cpu profile. Six host evaluations, eval-only.
+      - name: nix build .#platform-contract
+        run: nix build --no-update-lock-file --print-build-logs .#platform-contract
 
   # Every file's copyright and licence must be declared, in its own SPDX header
   # or in REUSE.toml, with the licence text in LICENSES/. No Nix needed, so it
