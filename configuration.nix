@@ -560,7 +560,7 @@
             # Framework 16 2560x1600 @ scale 1: Steam's UI is unreadably small
             # at 1.0. 1.25 is sharp enough not to look like a bitmap stretch.
             STEAM_FORCE_DESKTOPUI_SCALING = "1.25";
-          } // lib.optionalAttrs (config.custom.platform.hasDgpu && config.custom.platform.displayGpu == "dgpu") {
+          } // lib.optionalAttrs (config.custom.platform.hasDgpu && config.custom.platform.dgpuPciId != null && config.custom.platform.displayGpu == "dgpu") {
             DRI_PRIME = "pci-" + lib.replaceStrings [ ":" "." ] [ "_" "_" ] config.custom.platform.dgpuPciId;
           };
         };
