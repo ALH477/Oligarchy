@@ -161,8 +161,36 @@ in
   custom.malwareShield.enable = true;
   custom.secrets.enable = true;
   custom.security.hardening.enable = true;
+  # The keys allowed to SSH in as this host's user. Until 44ebe59 these three
+  # were the DEFAULT of custom.user.sshAuthorizedKeys, which is how this host
+  # satisfied the hardening module's lockout guard. That commit emptied the
+  # default so a fresh clone no longer authorized the maintainer's keys on
+  # anyone else's machine -- correct -- but it pointed at the out-of-repo
+  # ~/.config/oligarchy/local.nix as the new home for them, and this host is
+  # evaluated PURELY and never reads that file. So the keys belong here, on
+  # the one host they are for: every other host keeps the empty default, and
+  # the installer contract still asserts no installed machine carries them.
+  custom.user.sshAuthorizedKeys = [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKUnqq4zcVhHe5NyupFpnlU8+b1/Gvw3O2VRbgZm/eNi root@deepcomputing"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM6HhsWIY7VCGLpu/ucXvzkuuf4GOtUMraf7sVflf775 ubuntu@deepcomputing"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL+eqhrKR37FkxmiCuyZav4XVF7JK/1/yFA0rKaBBlbE hermes@framework16"
+  ];
   networking.firewall.strictEgress.enable = true;
   networking.firewall.blocklists.enable = true;
+  # Feed content pins. pinFeeds defaults to true (fail closed), and 1006ab6
+  # captured the host's pins into the uncommitted local.nix -- which pure
+  # evaluation of this host cannot see. Pinned here instead, per the
+  # bootstrap procedure in modules/security/ip-blocklists.nix: sha256 of each
+  # feed as fetched on 2026-12-23. Rotate a pin (sha256sum the refreshed
+  # /var/lib/oligarchy-blocklists/cache/<id>.txt) when upstream changes a feed;
+  # until then a changed feed is rejected and the cached copy is kept.
+  networking.firewall.blocklists.pins = {
+    ipsum-L3 = "c79a2845d99a17e681e0318139c59070cfb7ef5603587a2ef990ef92cd90c858";
+    spamhaus-drop-v4 = "85d3978ac210d9317574bfb918de3e0f522fd03b68a53f77fb635c4d6464571a";
+    spamhaus-drop-v6 = "7fec8ce9b2bf4819d1c82c65442f1942bd95d20f22d4fd02d77420e9e0b8536a";
+    blocklist-de = "9ff2821e754bd2890545aec73f87734e0965bb52e1218d6e2d6aa11c35e1a0c1";
+    cins = "a329962947b5bb6b5a33bb0292d54cdb800d4b085ed964c0352bb7773ace344f";
+  };
   hardware.cpuSecurity.enable = true;
   custom.oligarchyForge.enable = true;
 

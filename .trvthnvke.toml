@@ -37,7 +37,7 @@ require_bound_fences = true
 # the repo: the landmines are bound in "Bound facts", the rest inline. Every
 # fence is `truth:ignore` — command claims are off, and these are documentation.
 [[docs]]
-path = "CLAUDE.md"
+path = "DEV.md"
 required_headings = ["What this is", "Where the docs are", "Common commands", "Architecture", "Conventions", "Bound facts"]
 require_bound_fences = true
 
