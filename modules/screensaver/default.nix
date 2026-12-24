@@ -71,6 +71,34 @@ in
       '';
     };
 
+    vexillumPackage = lib.mkOption {
+      type = lib.types.package;
+      default = import ./vexillum.nix {
+        inherit pkgs;
+        exsecutor = inputs.exsecutor;
+        inherit (cfg) backend cflags;
+      };
+      defaultText = lib.literalExpression "import ./vexillum.nix { inherit pkgs; exsecutor = inputs.exsecutor; inherit (cfg) backend cflags; }";
+      description = ''
+        The native Exsecutor `vexillum` heraldic banner engine (./vexillum/vexillum.exsc),
+        compiled with the same `backend` and `cflags` as `somnium`.
+      '';
+    };
+
+    wygzantivmPackage = lib.mkOption {
+      type = lib.types.package;
+      default = import ./wygzantivm.nix {
+        inherit pkgs;
+        exsecutor = inputs.exsecutor;
+        inherit (cfg) backend cflags;
+      };
+      defaultText = lib.literalExpression "import ./wygzantivm.nix { inherit pkgs; exsecutor = inputs.exsecutor; inherit (cfg) backend cflags; }";
+      description = ''
+        The native Exsecutor `wygzantivm` waving Wygzantivm flag engine (./wygzantivm/wygzantivm.exsc),
+        compiled with the same `backend` and `cflags` as `somnium`.
+      '';
+    };
+
     somnia = lib.mkOption {
       type = lib.types.nonEmptyListOf (lib.types.enum [
         "plasma"
@@ -86,8 +114,10 @@ in
         "cruor"
         "pyramis"
         "edictum"
+        "vexillum"
+        "wygzantivm"
       ]);
-      default = [ "pluvia" "titulus" "stellae" "signum" "cuniculus" "abyssus" "plasma" "ignis" "vita" ];
+      default = [ "pluvia" "titulus" "stellae" "signum" "vexillum" "wygzantivm" "cuniculus" "abyssus" "plasma" "ignis" "vita" ];
       description = ''
         Effects to cycle through, in order. `plasma` sine plasma; `ignis`
         fire; `vita` Conway's Life coloured by age; `pluvia` digital rain;
@@ -99,7 +129,15 @@ in
         five lightning bolts on a night sky; `cruor` gore drips pooling at
         the bottom; `pyramis` a Sierpinski tetrahedron with a white beam in
         and a seven-band rainbow out; `edictum` a four-line 5x7 marquee
-        scrolling I HATE WINDOWS / I HATE MAC / I LOVE LINUX / BSD IS OK.
+        scrolling I HATE WINDOWS / I HATE MAC / I LOVE LINUX / BSD IS OK;
+        `vexillum` the animated DEVS MEVS / MISERERE NOBIS heraldic banner
+        (ivory-bordered Petrine cross, crowned dove, Chi-Rho labarum, cross
+        pattée, crossed papal keys, Byzantine double-headed eagle, cross
+        fleury, and Alpha/Omega on breathing velvet damask with sweeping
+        metallic gold sheen and drifting embers).
+        `wygzantivm` the imperial-purple flag with its right-offset white /
+        crimson / gold fimbriated cross, waving like silk on a pole, with
+        FOR WYGZANTIVM! rolling across in bouncing, shimmering bold letters.
         The default order lets the rain resolve into the title and the stars
         lead into the logo. One entry runs that effect alone, with no cycling.
       '';
@@ -159,6 +197,8 @@ in
       # derivation and costs nothing until something builds it.
       custom.screensaver.command = pkgs.callPackage ./script.nix {
         somnium = cfg.package;
+        vexillum = cfg.vexillumPackage;
+        wygzantivm = cfg.wygzantivmPackage;
         inherit (cfg) somnia fps period pixelated;
       };
     }

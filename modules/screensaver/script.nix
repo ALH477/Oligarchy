@@ -17,7 +17,9 @@
 , writeShellApplication
 , mpv
 , somnium
-, somnia ? [ "pluvia" "titulus" "stellae" "signum" "cuniculus" "abyssus" "plasma" "ignis" "vita" ]
+, vexillum ? null
+, wygzantivm ? null
+, somnia ? [ "pluvia" "titulus" "stellae" "signum" "vexillum" "wygzantivm" "cuniculus" "abyssus" "plasma" "ignis" "vita" ]
 , fps ? 20
 , period ? 45
 , pixelated ? true
@@ -25,7 +27,7 @@
 
 writeShellApplication {
   name = "oligarchy-screensaver";
-  runtimeInputs = [ somnium mpv ];
+  runtimeInputs = [ somnium mpv ] ++ lib.optional (vexillum != null) vexillum ++ lib.optional (wygzantivm != null) wygzantivm;
   text = ''
     somnia=(${lib.escapeShellArgs somnia})
     fps=${toString fps}
@@ -76,6 +78,8 @@ writeShellApplication {
         cruor) echo 10 ;;
         pyramis) echo 11 ;;
         edictum) echo 12 ;;
+        vexillum) echo 13 ;;
+        wygzantivm) echo 14 ;;
         *) echo "oligarchy-screensaver: unknown somnium '$1'" >&2; return 1 ;;
       esac
     }
@@ -124,7 +128,11 @@ writeShellApplication {
     run_one() {
       local s=$1 id
       id=$(somnium_id "$s")
-      if [ "$id" -eq 8 ]; then
+      if [ "$id" -eq 13 ]; then
+        request "$id" "$(warmup "$s")" "$(frames_for "$s")" "$SRANDOM" | vexillum
+      elif [ "$id" -eq 14 ]; then
+        request "$id" "$(warmup "$s")" "$(frames_for "$s")" "$SRANDOM" | wygzantivm
+      elif [ "$id" -eq 8 ]; then
         { request "$id" "$(warmup "$s")" "$(frames_for "$s")" "$SRANDOM"; cat "$model"; } | somnium
       else
         request "$id" "$(warmup "$s")" "$(frames_for "$s")" "$SRANDOM" | somnium

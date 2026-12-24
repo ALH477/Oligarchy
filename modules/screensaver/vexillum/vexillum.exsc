@@ -1,0 +1,765 @@
+// modules/screensaver/vexillum/vexillum.exsc
+// SPDX-FileCopyrightText: 2026 DeMoD LLC
+// SPDX-License-Identifier: BSD-3-Clause
+// ---------------------------------------------------------------------------
+// Packed 4-bit material-indexed heraldic sprites, sine table, and 5x7
+// classical Latin glyph table for the vexillum Exsecutor screensaver.
+//
+// Material IDs (0..9, two pixels per byte: high nibble = even, low = odd):
+//   0 transparent   1 dark bronze   2 antique gold  3 burnished gold
+//   4 bright gold   5 crimson dark  6 crimson cloth 7 ivory shadow
+//   8 ivory         9 dove white
+// ---------------------------------------------------------------------------
+
+functio vexillum_sinus() -> acies<u8, 256> {
+    redde [
+        128, 131, 134, 137, 140, 143, 146, 149, 152, 155, 158, 162, 165, 167, 170, 173,
+        176, 179, 182, 185, 188, 190, 193, 196, 198, 201, 203, 206, 208, 211, 213, 215,
+        218, 220, 222, 224, 226, 228, 230, 232, 234, 235, 237, 238, 240, 241, 243, 244,
+        245, 246, 248, 249, 250, 250, 251, 252, 253, 253, 254, 254, 254, 255, 255, 255,
+        255, 255, 255, 255, 254, 254, 254, 253, 253, 252, 251, 250, 250, 249, 248, 246,
+        245, 244, 243, 241, 240, 238, 237, 235, 234, 232, 230, 228, 226, 224, 222, 220,
+        218, 215, 213, 211, 208, 206, 203, 201, 198, 196, 193, 190, 188, 185, 182, 179,
+        176, 173, 170, 167, 165, 162, 158, 155, 152, 149, 146, 143, 140, 137, 134, 131,
+        128, 124, 121, 118, 115, 112, 109, 106, 103, 100, 97, 93, 90, 88, 85, 82,
+        79, 76, 73, 70, 67, 65, 62, 59, 57, 54, 52, 49, 47, 44, 42, 40,
+        37, 35, 33, 31, 29, 27, 25, 23, 21, 20, 18, 17, 15, 14, 12, 11,
+        10, 9, 7, 6, 5, 5, 4, 3, 2, 2, 1, 1, 1, 0, 0, 0,
+        0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 4, 5, 5, 6, 7, 9,
+        10, 11, 12, 14, 15, 17, 18, 20, 21, 23, 25, 27, 29, 31, 33, 35,
+        37, 40, 42, 44, 47, 49, 52, 54, 57, 59, 62, 65, 67, 70, 73, 76,
+        79, 82, 85, 88, 90, 93, 97, 100, 103, 106, 109, 112, 115, 118, 121, 124
+    ];
+}
+
+// 11 glyphs: " BDEIMNORSV" (5x7, bit 4 = leftmost column)
+functio vexillum_formae() -> acies<u8, 77> {
+    redde [
+        0, 0, 0, 0, 0, 0, 0,
+        30, 17, 17, 30, 17, 17, 30,
+        30, 17, 17, 17, 17, 17, 30,
+        31, 16, 16, 30, 16, 16, 31,
+        14, 4, 4, 4, 4, 4, 14,
+        17, 27, 21, 21, 17, 17, 17,
+        17, 25, 21, 19, 17, 17, 17,
+        14, 17, 17, 17, 17, 17, 14,
+        30, 17, 17, 30, 20, 18, 17,
+        15, 16, 16, 14, 1, 1, 30,
+        17, 17, 17, 10, 10, 10, 4
+    ];
+}
+
+// dove: 32x16 at (64, 11), 256 bytes packed
+functio sprite_dove() -> acies<u8, 256> {
+    redde [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 2, 48, 0, 0, 0, 0, 0, 0, 0,
+        0, 16, 0, 0, 0, 0, 2, 0, 48, 34, 0, 0, 0, 0, 0, 16,
+        0, 40, 50, 16, 0, 0, 3, 51, 50, 50, 0, 0, 0, 18, 120, 16,
+        0, 3, 136, 136, 136, 112, 2, 3, 114, 2, 2, 120, 136, 136, 130, 0,
+        0, 0, 56, 136, 136, 136, 0, 2, 144, 16, 9, 136, 136, 136, 32, 0,
+        0, 0, 3, 136, 136, 136, 112, 7, 147, 0, 120, 136, 136, 130, 0, 0,
+        0, 0, 0, 40, 136, 136, 136, 136, 136, 136, 136, 136, 135, 32, 0, 0,
+        0, 0, 0, 0, 120, 152, 136, 136, 136, 136, 136, 152, 48, 0, 0, 0,
+        0, 0, 0, 0, 1, 120, 137, 136, 136, 137, 152, 48, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 7, 147, 2, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 8, 151, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 137, 137, 112, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 120, 152, 48, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    ];
+}
+
+// labarum: 24x34 at (20, 8), 408 bytes packed
+functio sprite_labarum() -> acies<u8, 408> {
+    redde [
+        0, 0, 0, 0, 0, 1, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 18, 33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18, 34, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 16, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 1, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 1, 16, 16, 0, 0, 0, 0, 0, 17, 5, 1, 5, 1, 16, 1,
+        16, 0, 17, 0, 0, 34, 37, 85, 85, 85, 85, 85, 85, 82, 34, 0,
+        0, 0, 21, 85, 85, 85, 85, 85, 85, 81, 0, 0, 0, 0, 37, 86,
+        101, 97, 17, 85, 85, 82, 0, 0, 0, 0, 37, 86, 101, 82, 34, 33,
+        85, 98, 0, 0, 0, 0, 37, 85, 101, 82, 37, 35, 85, 82, 0, 0,
+        0, 0, 37, 85, 85, 82, 37, 19, 85, 82, 0, 0, 0, 0, 37, 85,
+        85, 82, 33, 37, 85, 82, 0, 0, 0, 0, 37, 81, 85, 82, 37, 81,
+        21, 82, 0, 0, 0, 0, 37, 81, 49, 82, 37, 19, 21, 82, 0, 0,
+        0, 0, 38, 85, 99, 18, 33, 54, 85, 82, 0, 0, 0, 0, 37, 85,
+        85, 35, 50, 85, 85, 82, 0, 0, 0, 0, 37, 85, 85, 83, 37, 85,
+        85, 82, 0, 0, 0, 0, 37, 85, 85, 35, 50, 85, 85, 82, 0, 0,
+        0, 0, 37, 85, 83, 34, 34, 37, 85, 82, 0, 0, 0, 0, 37, 81,
+        50, 82, 37, 35, 101, 82, 0, 0, 0, 0, 37, 81, 37, 82, 37, 81,
+        21, 82, 0, 0, 0, 0, 37, 85, 85, 82, 37, 85, 85, 82, 0, 0,
+        0, 0, 37, 85, 85, 85, 85, 85, 85, 82, 0, 0, 0, 0, 37, 102,
+        101, 17, 22, 97, 22, 18, 0, 0, 0, 0, 34, 34, 34, 34, 34, 34,
+        34, 34, 0, 0, 0, 0, 33, 17, 17, 17, 17, 17, 17, 18, 0, 0,
+        0, 0, 32, 0, 0, 1, 16, 0, 0, 2, 0, 0, 0, 1, 32, 0,
+        0, 1, 16, 0, 0, 18, 80, 0, 0, 1, 33, 0, 0, 2, 32, 0,
+        0, 18, 0, 0, 0, 0, 0, 0, 0, 2, 32, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0
+    ];
+}
+
+// pattee: 20x21 at (22, 42), 210 bytes packed
+functio sprite_pattee() -> acies<u8, 210> {
+    redde [
+        0, 0, 0, 1, 34, 17, 16, 0, 0, 0, 0, 0, 0, 0, 51, 50,
+        0, 0, 0, 0, 0, 0, 0, 0, 35, 49, 0, 0, 0, 0, 0, 0,
+        0, 0, 19, 48, 0, 0, 0, 0, 0, 0, 0, 0, 3, 32, 0, 0,
+        0, 0, 0, 16, 0, 0, 3, 32, 0, 0, 1, 0, 0, 50, 16, 0,
+        3, 32, 0, 0, 34, 0, 0, 35, 51, 50, 35, 51, 50, 35, 50, 0,
+        0, 34, 51, 50, 51, 51, 51, 50, 34, 0, 0, 34, 33, 16, 19, 33,
+        1, 18, 34, 0, 0, 33, 0, 0, 3, 32, 0, 0, 18, 0, 0, 0,
+        0, 0, 3, 32, 0, 0, 0, 0, 0, 0, 0, 0, 3, 32, 0, 0,
+        0, 0, 0, 0, 0, 0, 3, 32, 0, 0, 0, 0, 0, 0, 0, 0,
+        18, 33, 0, 0, 0, 0, 0, 0, 0, 0, 35, 34, 0, 0, 0, 0,
+        0, 0, 0, 1, 50, 34, 16, 0, 0, 0, 0, 0, 0, 0, 34, 33,
+        0, 0, 0, 0, 0, 0, 0, 2, 51, 51, 32, 0, 0, 0, 0, 0,
+        0, 18, 34, 34, 33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0
+    ];
+}
+
+// keys: 26x24 at (20, 63), 312 bytes packed
+functio sprite_keys() -> acies<u8, 312> {
+    redde [
+        0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 2, 48,
+        0, 0, 0, 0, 0, 0, 3, 32, 0, 0, 0, 0, 34, 0, 0, 0,
+        0, 0, 0, 34, 0, 0, 0, 0, 3, 34, 48, 0, 0, 0, 0, 2,
+        34, 48, 0, 0, 1, 34, 34, 35, 0, 0, 0, 0, 34, 34, 34, 16,
+        0, 0, 33, 3, 34, 48, 0, 0, 3, 34, 32, 18, 0, 0, 0, 1,
+        33, 21, 18, 0, 0, 50, 1, 18, 16, 0, 0, 0, 0, 16, 80, 1,
+        48, 3, 32, 80, 1, 0, 0, 0, 0, 0, 0, 96, 0, 18, 34, 0,
+        6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 32, 0, 5, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 33, 19, 0, 6, 0, 0, 0, 0, 0,
+        0, 0, 80, 3, 21, 81, 32, 5, 0, 0, 0, 0, 0, 1, 34, 34,
+        49, 0, 0, 19, 18, 35, 32, 0, 0, 0, 2, 0, 34, 16, 0, 80,
+        1, 34, 0, 48, 0, 0, 0, 2, 16, 2, 16, 85, 80, 1, 32, 0,
+        32, 0, 0, 0, 2, 32, 0, 32, 0, 5, 2, 0, 1, 32, 0, 0,
+        0, 2, 2, 1, 32, 96, 5, 2, 22, 32, 32, 0, 0, 0, 1, 33,
+        17, 0, 0, 0, 86, 17, 18, 16, 0, 0, 0, 86, 0, 5, 0, 0,
+        0, 0, 80, 0, 101, 0, 0, 0, 102, 80, 0, 80, 80, 5, 101, 0,
+        0, 102, 0, 0, 0, 22, 80, 0, 0, 85, 85, 0, 0, 6, 102, 0,
+        0, 0, 102, 96, 0, 0, 0, 0, 0, 0, 6, 102, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0
+    ];
+}
+
+// eagle: 34x33 at (112, 9), 561 bytes packed
+functio sprite_eagle() -> acies<u8, 561> {
+    redde [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 32, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 33, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 34, 34, 34, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 34, 33, 34, 0, 16, 0,
+        0, 0, 0, 0, 0, 0, 0, 16, 17, 34, 16, 18, 34, 32, 1, 34,
+        16, 1, 0, 0, 0, 0, 0, 0, 32, 18, 0, 16, 2, 34, 16, 1,
+        0, 16, 2, 0, 0, 0, 0, 0, 1, 48, 0, 2, 34, 32, 0, 2,
+        34, 16, 0, 18, 0, 0, 0, 0, 0, 18, 34, 0, 18, 51, 49, 0,
+        35, 50, 32, 0, 33, 32, 0, 0, 0, 0, 18, 34, 33, 0, 17, 34,
+        0, 34, 17, 0, 18, 34, 17, 0, 0, 0, 0, 34, 34, 34, 16, 0,
+        18, 17, 33, 0, 2, 34, 34, 33, 0, 0, 0, 0, 18, 34, 34, 50,
+        0, 18, 18, 32, 0, 35, 34, 34, 33, 0, 0, 0, 0, 34, 34, 34,
+        51, 0, 18, 34, 33, 0, 50, 34, 34, 33, 0, 0, 0, 0, 34, 34,
+        34, 32, 0, 34, 34, 34, 85, 18, 34, 34, 33, 0, 0, 0, 0, 34,
+        34, 34, 33, 2, 16, 17, 97, 21, 35, 34, 34, 33, 0, 0, 0, 0,
+        18, 34, 34, 34, 34, 0, 33, 81, 34, 34, 34, 34, 32, 0, 0, 0,
+        1, 17, 34, 34, 34, 34, 17, 34, 17, 34, 34, 34, 33, 16, 0, 0,
+        0, 2, 17, 34, 34, 34, 34, 18, 50, 33, 34, 34, 34, 18, 16, 0,
+        0, 0, 0, 16, 18, 18, 34, 34, 16, 33, 81, 34, 34, 33, 32, 0,
+        0, 0, 0, 0, 17, 0, 34, 34, 17, 21, 34, 81, 18, 34, 17, 0,
+        0, 0, 0, 0, 0, 2, 0, 1, 16, 18, 33, 17, 18, 33, 1, 0,
+        17, 0, 0, 0, 0, 0, 2, 16, 0, 1, 34, 34, 34, 34, 34, 0,
+        0, 17, 0, 0, 0, 0, 0, 0, 32, 0, 1, 34, 18, 34, 18, 34,
+        0, 2, 51, 16, 0, 0, 0, 0, 0, 33, 0, 1, 33, 1, 34, 16,
+        34, 0, 19, 67, 49, 0, 0, 0, 0, 0, 18, 16, 34, 0, 2, 34,
+        32, 1, 32, 19, 34, 33, 0, 0, 0, 0, 0, 18, 34, 0, 0, 34,
+        34, 33, 0, 1, 34, 34, 32, 0, 0, 0, 0, 0, 2, 32, 1, 34,
+        33, 50, 18, 34, 16, 34, 17, 16, 0, 0, 0, 0, 0, 0, 33, 1,
+        17, 33, 50, 18, 18, 16, 1, 17, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 33, 50, 18, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 1, 34, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0
+    ];
+}
+
+// fleury: 22x21 at (116, 42), 231 bytes packed
+functio sprite_fleury() -> acies<u8, 231> {
+    redde [
+        0, 0, 0, 0, 0, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17,
+        50, 16, 0, 0, 0, 0, 0, 0, 0, 0, 35, 51, 49, 0, 0, 0,
+        0, 0, 0, 0, 0, 2, 51, 16, 0, 0, 0, 0, 0, 0, 0, 0,
+        1, 51, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 0, 0, 0,
+        0, 0, 0, 1, 0, 0, 0, 50, 0, 0, 0, 0, 0, 0, 2, 16,
+        0, 0, 50, 0, 0, 2, 32, 0, 0, 18, 51, 34, 34, 50, 34, 34,
+        51, 32, 0, 1, 51, 35, 51, 51, 35, 51, 51, 34, 51, 0, 0, 2,
+        50, 33, 17, 50, 17, 18, 35, 32, 0, 0, 2, 16, 0, 0, 34, 0,
+        0, 1, 32, 0, 0, 1, 0, 0, 0, 34, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 50,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 51, 16, 0, 0, 0, 0,
+        0, 0, 0, 0, 35, 51, 49, 0, 0, 0, 0, 0, 0, 0, 0, 17,
+        50, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 33, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0
+    ];
+}
+
+// alphaomega: 28x14 at (114, 69), 196 bytes packed
+functio sprite_alphaomega() -> acies<u8, 196> {
+    redde [
+        0, 0, 0, 16, 0, 0, 0, 0, 18, 18, 16, 0, 0, 0, 0, 0,
+        0, 50, 0, 0, 0, 2, 32, 0, 33, 0, 0, 0, 0, 0, 0, 35,
+        0, 0, 0, 19, 0, 0, 3, 0, 0, 0, 0, 0, 1, 3, 16, 0,
+        0, 34, 0, 0, 3, 16, 0, 0, 0, 0, 1, 1, 32, 0, 0, 34,
+        0, 0, 3, 16, 0, 0, 0, 0, 18, 18, 48, 0, 0, 18, 0, 0,
+        3, 0, 0, 0, 0, 0, 32, 0, 34, 0, 0, 2, 16, 0, 33, 0,
+        0, 0, 0, 0, 16, 0, 19, 0, 0, 0, 32, 0, 32, 16, 0, 0,
+        0, 2, 16, 0, 3, 16, 0, 50, 33, 2, 34, 32, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0
+    ];
+}
+
+// ---- Vexillum rendering engine --------------------------------------------
+
+functio vx_octo(v: mensura) -> mensura {
+    firma b: u8 = v sicut u8;
+    redde b sicut mensura;
+}
+
+functio vx_mod8(v: mensura) -> mensura {
+    firma b: u8 = ((v sicut u8) sursum 5) deorsum 5;
+    redde b sicut mensura;
+}
+
+functio vx_dist(a: mensura, b: mensura) -> mensura {
+    si a gt b {
+        redde a - b;
+    }
+    redde b - a;
+}
+
+functio vx_clamp(v: mensura) -> u8 {
+    si v gt 255 {
+        redde 255;
+    }
+    redde v sicut u8;
+}
+
+functio vx_alea(x: u32) -> u32 {
+    firma a: u32 = x aut (x sursum 13);
+    firma b: u32 = a aut (a deorsum 17);
+    redde b aut (b sursum 5);
+}
+
+functio vx_verbum(r: acies<u8, 17>, p: mensura) -> u32 {
+    redde r[p] sicut u32 + (r[p + 1] sicut u32 sursum 8) + (r[p + 2] sicut u32 sursum 16)
+        + (r[p + 3] sicut u32 sursum 24);
+}
+
+functio vx_sheen(s: acies<u8, 256>, x: mensura, y: mensura, t: mensura) -> mensura {
+    firma ph: mensura = vx_octo(x * 2 + y + 256 - vx_octo(t * 3));
+    firma sv: mensura = s[ph] sicut mensura;
+    si sv gt 180 {
+        redde (sv - 180) deorsum 1;
+    }
+    redde 0;
+}
+
+functio vx_put_mat(
+    fb: &mutabilis acies<u8, 48000>,
+    x: mensura,
+    y: mensura,
+    mat: u8,
+    sheen: mensura,
+    extra: mensura
+) -> u8 {
+    si mat eq 0 {
+        redde 0;
+    }
+    si x ge 160 {
+        redde 0;
+    }
+    si y ge 100 {
+        redde 0;
+    }
+    firma k: mensura = (y * 160 + x) * 3;
+    mutabilis r: mensura = 0;
+    mutabilis g: mensura = 0;
+    mutabilis b: mensura = 0;
+    si mat eq 1 {
+        r = 96 + (sheen deorsum 1) + extra;
+        g = 54 + (sheen deorsum 2) + (extra deorsum 1);
+        b = 24 + (sheen deorsum 3);
+    }
+    si mat eq 2 {
+        r = 154 + sheen + extra;
+        g = 96 + (sheen * 3 deorsum 2) + (extra deorsum 1);
+        b = 44 + (sheen deorsum 2);
+    }
+    si mat eq 3 {
+        r = 204 + sheen + extra;
+        g = 138 + sheen + (extra deorsum 1);
+        b = 66 + (sheen deorsum 1);
+    }
+    si mat eq 4 {
+        r = 238 + sheen + extra;
+        g = 188 + sheen + (extra deorsum 1);
+        b = 110 + (sheen deorsum 1);
+    }
+    si mat eq 5 {
+        r = 86 + (extra deorsum 1);
+        g = 12;
+        b = 24;
+    }
+    si mat eq 6 {
+        r = 140 + (extra deorsum 1);
+        g = 22 + (extra deorsum 2);
+        b = 36;
+    }
+    si mat eq 7 {
+        r = 176 + (sheen deorsum 2) + (extra deorsum 1);
+        g = 162 + (sheen deorsum 2) + (extra deorsum 1);
+        b = 154 + (sheen deorsum 2) + (extra deorsum 1);
+    }
+    si mat eq 8 {
+        r = 228 + (sheen deorsum 2) + (extra deorsum 1);
+        g = 218 + (sheen deorsum 2) + (extra deorsum 1);
+        b = 210 + (sheen deorsum 2) + (extra deorsum 1);
+    }
+    si mat eq 9 {
+        r = 248 + (extra deorsum 1);
+        g = 244 + (extra deorsum 1);
+        b = 238 + (extra deorsum 1);
+    }
+    (*fb)[k] = vx_clamp(r);
+    (*fb)[k + 1] = vx_clamp(g);
+    (*fb)[k + 2] = vx_clamp(b);
+    redde 1;
+}
+
+functio vx_in_cross(x: mensura, y: mensura, pad: mensura) -> u8 {
+    si x ge (74 + pad) {
+        si x le (85 - pad) {
+            si y ge (27 + pad) {
+                si y le (86 - pad) {
+                    redde 1;
+                }
+            }
+        }
+    }
+    si x ge (58 + pad) {
+        si x le (101 - pad) {
+            si y ge (62 + pad) {
+                si y le (71 - pad) {
+                    redde 1;
+                }
+            }
+        }
+    }
+    redde 0;
+}
+
+functio vx_add_ember(
+    fb: &mutabilis acies<u8, 48000>,
+    x: mensura,
+    y: mensura,
+    dr: mensura,
+    dg: mensura,
+    db: mensura
+) -> u8 {
+    si x ge 160 {
+        redde 0;
+    }
+    si y ge 100 {
+        redde 0;
+    }
+    firma k: mensura = (y * 160 + x) * 3;
+    (*fb)[k] = vx_clamp((*fb)[k] sicut mensura + dr);
+    (*fb)[k + 1] = vx_clamp((*fb)[k + 1] sicut mensura + dg);
+    (*fb)[k + 2] = vx_clamp((*fb)[k + 2] sicut mensura + db);
+    redde 0;
+}
+
+functio vx_pinge(
+    fb: &mutabilis acies<u8, 48000>,
+    t: mensura,
+    ex: acies<u8, 24>,
+    ey: acies<u8, 24>,
+    eph: acies<u8, 24>
+) -> u8 {
+    firma s: acies<u8, 256> = vexillum_sinus();
+    firma font: acies<u8, 77> = vexillum_formae();
+    firma breath: mensura = (s[vx_octo(t * 2)] sicut mensura) deorsum 4;
+    firma halo_p: mensura = (s[vx_octo(t * 3 + 40)] sicut mensura) deorsum 4;
+    firma flicker: mensura = (s[vx_octo(t * 7 + 17)] sicut mensura) deorsum 6;
+
+    // 1. Velvet burgundy damask background + breathing candlelight + dove halo
+    per y in 0..100 {
+        firma row: mensura = y * 160;
+        firma dy: mensura = vx_dist(y, 46);
+        firma dy2: mensura = dy * dy * 2;
+        firma gy: mensura = vx_dist(y, 20);
+        firma gy2: mensura = gy * gy * 3;
+        per x in 0..160 {
+            firma dx: mensura = vx_dist(x, 80);
+            firma d2: mensura = dx * dx + dy2;
+            mutabilis vig: mensura = 0;
+            si d2 lt 9600 {
+                vig = (9600 - d2) deorsum 8;
+            }
+            mutabilis damask: mensura = 0;
+            si vx_mod8(x + y) eq 0 {
+                damask = 3;
+            }
+            si vx_mod8(x + 128 - y) eq 0 {
+                damask = 3;
+            }
+            firma gd2: mensura = dx * dx + gy2;
+            mutabilis glow: mensura = 0;
+            si gd2 lt 1280 {
+                glow = ((1280 - gd2) * (14 + halo_p)) deorsum 10;
+            }
+            firma k: mensura = (row + x) * 3;
+            (*fb)[k] = vx_clamp(18 + vig + damask + (breath deorsum 1) + flicker + glow);
+            (*fb)[k + 1] = vx_clamp(2 + (vig deorsum 3) + (glow deorsum 2));
+            (*fb)[k + 2] = vx_clamp(8 + (vig deorsum 2) + (glow deorsum 3));
+        }
+    }
+
+    // 2. Drifting warm golden embers / incense motes on the velvet backdrop
+    per i in 0..24 {
+        firma ph: mensura = eph[i] sicut mensura;
+        firma sw: mensura = (s[vx_octo(t * 2 + ph)] sicut mensura) deorsum 6;
+        mutabilis px: mensura = (ex[i] sicut mensura) + sw;
+        si px ge 1 {
+            px = px - 1;
+        }
+        firma py: mensura = ey[i] sicut mensura;
+        firma tw: mensura = (s[vx_octo(t * 5 + ph * 3)] sicut mensura) deorsum 2;
+        firma dummy0: u8 = vx_add_ember(fb, px, py, 95 + tw, 52 + (tw deorsum 1), 16 + (tw deorsum 2));
+        si px gt 0 {
+            firma d1: u8 = vx_add_ember(fb, px - 1, py, 22, 10, 3);
+        }
+        si px lt 159 {
+            firma d2: u8 = vx_add_ember(fb, px + 1, py, 22, 10, 3);
+        }
+        si py gt 0 {
+            firma d3: u8 = vx_add_ember(fb, px, py - 1, 22, 10, 3);
+        }
+        si py lt 99 {
+            firma d4: u8 = vx_add_ember(fb, px, py + 1, 22, 10, 3);
+        }
+    }
+
+    // 3. Procedural ivory-bordered crimson-and-burnished-gold Petrine Cross
+    per y in 27..87 {
+        per x in 58..102 {
+            si vx_in_cross(x, y, 0) eq 1 {
+                firma k: mensura = (y * 160 + x) * 3;
+                firma sh: mensura = vx_sheen(s, x, y, t);
+                si vx_in_cross(x, y, 3) eq 1 {
+                    mutabilis bev: mensura = 12;
+                    si x eq 77 { bev = 24; }
+                    si y eq 65 { bev = 24; }
+                    si x eq 82 { bev = 0; }
+                    si y eq 68 { bev = 0; }
+                    (*fb)[k] = vx_clamp(186 + bev + sh + (breath deorsum 2));
+                    (*fb)[k + 1] = vx_clamp(120 + (bev deorsum 1) + sh);
+                    (*fb)[k + 2] = vx_clamp(52 + (sh deorsum 1));
+                }
+                si vx_in_cross(x, y, 3) eq 0 {
+                    si vx_in_cross(x, y, 2) eq 1 {
+                        (*fb)[k] = 92;
+                        (*fb)[k + 1] = 14;
+                        (*fb)[k + 2] = 24;
+                    }
+                    si vx_in_cross(x, y, 2) eq 0 {
+                        mutabilis iv: mensura = 208;
+                        si vx_in_cross(x, y, 1) eq 1 {
+                            iv = 232;
+                        }
+                        firma gl: mensura = sh deorsum 2;
+                        (*fb)[k] = vx_clamp(iv + gl);
+                        (*fb)[k + 1] = vx_clamp(iv - 8 + gl);
+                        (*fb)[k + 2] = vx_clamp(iv - 14 + gl);
+                    }
+                }
+            }
+        }
+    }
+
+    // 4a. White dove + golden crown (64, 11, 32x16) with gentle wingtip hover
+    firma dove: acies<u8, 256> = sprite_dove();
+    mutabilis wing_lift: mensura = 0;
+    si s[vx_octo(t * 3)] gt 192 {
+        wing_lift = 1;
+    }
+    per dy in 0..16 {
+        per dx in 0..32 {
+            firma idx: mensura = dy * 32 + dx;
+            firma byte: u8 = dove[idx deorsum 1];
+            mutabilis mat: u8 = byte deorsum 4;
+            si (((idx sicut u8) sursum 7) deorsum 7) eq 1 {
+                mat = (byte sursum 4) deorsum 4;
+            }
+            si mat ne 0 {
+                mutabilis py: mensura = 11 + dy;
+                si dx lt 6 {
+                    py = py - wing_lift;
+                }
+                si dx ge 26 {
+                    py = py - wing_lift;
+                }
+                mutabilis ex_g: mensura = breath deorsum 2;
+                si dy lt 6 {
+                    ex_g = halo_p;
+                }
+                firma sh: mensura = vx_sheen(s, 64 + dx, py, t);
+                firma d0: u8 = vx_put_mat(fb, 64 + dx, py, mat, sh, ex_g);
+            }
+        }
+    }
+
+    // 4b. Chi-Rho Labarum (20, 8, 24x34) with gentle tassel pendulum sway
+    firma labarum: acies<u8, 408> = sprite_labarum();
+    firma lsw_v: mensura = s[vx_octo(t * 2)] sicut mensura;
+    mutabilis lsw: mensura = 1;
+    si lsw_v lt 64 { lsw = 0; }
+    si lsw_v gt 192 { lsw = 2; }
+    per dy in 0..34 {
+        per dx in 0..24 {
+            firma idx: mensura = dy * 24 + dx;
+            firma byte: u8 = labarum[idx deorsum 1];
+            mutabilis mat: u8 = byte deorsum 4;
+            si (((idx sicut u8) sursum 7) deorsum 7) eq 1 {
+                mat = (byte sursum 4) deorsum 4;
+            }
+            si mat ne 0 {
+                mutabilis px: mensura = 20 + dx;
+                si dy ge 30 {
+                    px = px + lsw - 1;
+                }
+                firma sh: mensura = vx_sheen(s, px, 8 + dy, t);
+                firma d0: u8 = vx_put_mat(fb, px, 8 + dy, mat, sh, breath deorsum 2);
+            }
+        }
+    }
+
+    // 4c. Cross Pattee on pedestal (22, 42, 20x21)
+    firma pattee: acies<u8, 210> = sprite_pattee();
+    per dy in 0..21 {
+        per dx in 0..20 {
+            firma idx: mensura = dy * 20 + dx;
+            firma byte: u8 = pattee[idx deorsum 1];
+            mutabilis mat: u8 = byte deorsum 4;
+            si (((idx sicut u8) sursum 7) deorsum 7) eq 1 {
+                mat = (byte sursum 4) deorsum 4;
+            }
+            si mat ne 0 {
+                firma sh: mensura = vx_sheen(s, 22 + dx, 42 + dy, t);
+                firma d0: u8 = vx_put_mat(fb, 22 + dx, 42 + dy, mat, sh, breath deorsum 2);
+            }
+        }
+    }
+
+    // 4d. Crossed Papal Keys (20, 63, 26x24) with out-of-phase crimson tassel sway
+    firma keys: acies<u8, 312> = sprite_keys();
+    firma ksw_v: mensura = s[vx_octo(t * 2 + 128)] sicut mensura;
+    mutabilis ksw: mensura = 1;
+    si ksw_v lt 64 { ksw = 0; }
+    si ksw_v gt 192 { ksw = 2; }
+    per dy in 0..24 {
+        per dx in 0..26 {
+            firma idx: mensura = dy * 26 + dx;
+            firma byte: u8 = keys[idx deorsum 1];
+            mutabilis mat: u8 = byte deorsum 4;
+            si (((idx sicut u8) sursum 7) deorsum 7) eq 1 {
+                mat = (byte sursum 4) deorsum 4;
+            }
+            si mat ne 0 {
+                mutabilis px: mensura = 20 + dx;
+                si dy ge 20 {
+                    px = px + ksw - 1;
+                }
+                firma sh: mensura = vx_sheen(s, px, 63 + dy, t);
+                firma d0: u8 = vx_put_mat(fb, px, 63 + dy, mat, sh, breath deorsum 2);
+            }
+        }
+    }
+
+    // 4e. Double-headed Byzantine Eagle (112, 9, 34x33)
+    firma eagle: acies<u8, 561> = sprite_eagle();
+    per dy in 0..33 {
+        per dx in 0..34 {
+            firma idx: mensura = dy * 34 + dx;
+            firma byte: u8 = eagle[idx deorsum 1];
+            mutabilis mat: u8 = byte deorsum 4;
+            si (((idx sicut u8) sursum 7) deorsum 7) eq 1 {
+                mat = (byte sursum 4) deorsum 4;
+            }
+            si mat ne 0 {
+                firma sh: mensura = vx_sheen(s, 112 + dx, 9 + dy, t);
+                firma d0: u8 = vx_put_mat(fb, 112 + dx, 9 + dy, mat, sh, breath deorsum 2);
+            }
+        }
+    }
+
+    // 4f. Cross Fleury (116, 42, 22x21)
+    firma fleury: acies<u8, 231> = sprite_fleury();
+    per dy in 0..21 {
+        per dx in 0..22 {
+            firma idx: mensura = dy * 22 + dx;
+            firma byte: u8 = fleury[idx deorsum 1];
+            mutabilis mat: u8 = byte deorsum 4;
+            si (((idx sicut u8) sursum 7) deorsum 7) eq 1 {
+                mat = (byte sursum 4) deorsum 4;
+            }
+            si mat ne 0 {
+                firma sh: mensura = vx_sheen(s, 116 + dx, 42 + dy, t);
+                firma d0: u8 = vx_put_mat(fb, 116 + dx, 42 + dy, mat, sh, breath deorsum 2);
+            }
+        }
+    }
+
+    // 4g. Alpha & Omega (114, 69, 28x14)
+    firma ao: acies<u8, 196> = sprite_alphaomega();
+    per dy in 0..14 {
+        per dx in 0..28 {
+            firma idx: mensura = dy * 28 + dx;
+            firma byte: u8 = ao[idx deorsum 1];
+            mutabilis mat: u8 = byte deorsum 4;
+            si (((idx sicut u8) sursum 7) deorsum 7) eq 1 {
+                mat = (byte sursum 4) deorsum 4;
+            }
+            si mat ne 0 {
+                firma sh: mensura = vx_sheen(s, 114 + dx, 69 + dy, t);
+                firma d0: u8 = vx_put_mat(fb, 114 + dx, 69 + dy, mat, sh, breath deorsum 2);
+            }
+        }
+    }
+
+    // 5. Crisp classical Latin inscriptions: DEVS MEVS & MISERERE NOBIS
+    firma top_txt: acies<u8, 9> = [2, 3, 10, 9, 0, 5, 3, 10, 9];
+    per i in 0..9 {
+        firma g: mensura = top_txt[i] sicut mensura;
+        per rr in 0..7 {
+            firma bits: u8 = font[g * 7 + rr];
+            per cc in 0..5 {
+                firma nn: u8 = (3 + cc) sicut u8;
+                si ((bits sursum nn) deorsum 7) eq 1 {
+                    firma px: mensura = 53 + i * 6 + cc;
+                    firma py: mensura = 3 + rr;
+                    firma sh: mensura = vx_sheen(s, px, py, t);
+                    firma k: mensura = (py * 160 + px) * 3;
+                    (*fb)[k] = vx_clamp(220 - rr * 5 + sh);
+                    (*fb)[k + 1] = vx_clamp(156 - rr * 6 + sh);
+                    (*fb)[k + 2] = vx_clamp(82 - rr * 4 + (sh deorsum 1));
+                }
+            }
+        }
+    }
+
+    firma bot_txt: acies<u8, 14> = [5, 4, 9, 3, 8, 3, 8, 3, 0, 6, 7, 1, 4, 9];
+    per i in 0..14 {
+        firma g: mensura = bot_txt[i] sicut mensura;
+        per rr in 0..7 {
+            firma bits: u8 = font[g * 7 + rr];
+            per cc in 0..5 {
+                firma nn: u8 = (3 + cc) sicut u8;
+                si ((bits sursum nn) deorsum 7) eq 1 {
+                    firma px: mensura = 38 + i * 6 + cc;
+                    firma py: mensura = 90 + rr;
+                    firma sh: mensura = vx_sheen(s, px, py, t);
+                    firma k: mensura = (py * 160 + px) * 3;
+                    (*fb)[k] = vx_clamp(220 - rr * 5 + sh);
+                    (*fb)[k + 1] = vx_clamp(156 - rr * 6 + sh);
+                    (*fb)[k + 2] = vx_clamp(82 - rr * 4 + (sh deorsum 1));
+                }
+            }
+        }
+    }
+
+    redde 0;
+}
+
+functio vx_machina(l: Lector, s: Scriptor) -> u8 {
+    mutabilis r: acies<u8, 17> = [0; 17];
+    si l.lege_octetos(r, 17) ne 17 {
+        redde 1;
+    }
+    si r[0] ne 0x53 { redde 1; }
+    si r[1] ne 0x4F { redde 1; }
+    si r[2] ne 0x4D { redde 1; }
+    si r[3] ne 0x31 { redde 1; }
+    si r[4] ne 13 { redde 1; }
+    firma finis: u16 = l.lege_octeto();
+    si finis ne 256 {
+        redde 1;
+    }
+    firma praetermitte: mensura = vx_verbum(r, 5) sicut mensura;
+    firma tabulae: mensura = vx_verbum(r, 9) sicut mensura;
+    mutabilis semen: u32 = vx_verbum(r, 13);
+    si semen eq 0 {
+        semen = 0x9E3779B9;
+    }
+
+    mutabilis fb: acies<u8, 48000> = [0; 48000];
+    mutabilis ex: acies<u8, 24> = [0; 24];
+    mutabilis ey: acies<u8, 24> = [0; 24];
+    mutabilis eph: acies<u8, 24> = [0; 24];
+    mutabilis rng: u32 = semen;
+
+    per i in 0..24 {
+        rng = vx_alea(rng);
+        mutabilis rx: mensura = (rng sicut u8) sicut mensura;
+        si rx ge 160 { rx = rx - 160; }
+        ex[i] = rx sicut u8;
+        rng = vx_alea(rng);
+        mutabilis ry: mensura = (rng sicut u8) sicut mensura;
+        si ry ge 200 { ry = ry - 200; }
+        si ry ge 100 { ry = ry - 100; }
+        ey[i] = ry sicut u8;
+        rng = vx_alea(rng);
+        eph[i] = rng sicut u8;
+    }
+
+    per f in 0..(praetermitte + tabulae) {
+        si f ge praetermitte {
+            firma st: u8 = vx_pinge(fb, f, ex, ey, eph);
+            si s.scribe_octetos(fb, 48000) ne 48000 {
+                redde 2;
+            }
+        }
+        per i in 0..24 {
+            firma step_mask: u8 = (((f + (eph[i] sicut mensura)) sicut u8) sursum 6) deorsum 6;
+            si step_mask eq 0 {
+                mutabilis ny: u8 = 99;
+                si ey[i] gt 0 {
+                    ny = ey[i] - 1;
+                }
+                ey[i] = ny;
+            }
+        }
+    }
+    redde 0;
+}
+
+publica functio initium(m: Mundus) -> u8 {
+    firma a = m.ambitus();
+    sub ambitus = a;
+    firma l = Lector.ab_introitu(a);
+    firma s = Scriptor.ad_exitum(a);
+    redde vx_machina(l, s);
+}

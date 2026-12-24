@@ -1,0 +1,432 @@
+// modules/screensaver/wygzantivm/wygzantivm.exsc
+// SPDX-FileCopyrightText: 2026 DeMoD LLC
+// SPDX-License-Identifier: BSD-3-Clause
+// ---------------------------------------------------------------------------
+// wygzantivm -- Exsecutor screensaver effect 14: the imperial-purple flag
+// (right-offset white / crimson / gold fimbriated cross) waving like heavy
+// silk on a pole, with "FOR WYGZANTIVM!" rolling across in bouncing,
+// shimmering bold letters.
+//
+// Speaks somnium's 17-byte "SOM1" request (effect id 14) and writes raw
+// 160x100 rgb24 frames. No clock, no entropy: every frame is a pure function
+// of the frame index and semen, in integer arithmetic only, so the
+// freestanding fasmg reference build and the C backend agree byte for byte.
+//
+// Flag colours and proportions are taken from the source banner (900x600):
+//   purple (128,0,128), white (255,255,255), crimson (220,20,60),
+//   gold (255,215,0); horizontal bands at y 225/250/275/326/351/376,
+//   vertical bands at x 594/619/644/695/720/745 (cross centre ~74% across).
+// ---------------------------------------------------------------------------
+
+functio wg_sinus() -> acies<u8, 256> {
+    redde [
+        128, 131, 134, 137, 140, 144, 147, 150, 153, 156, 159, 162, 165, 168, 171, 174,
+        177, 179, 182, 185, 188, 191, 193, 196, 199, 201, 204, 206, 209, 211, 213, 216,
+        218, 220, 222, 224, 226, 228, 230, 232, 234, 235, 237, 239, 240, 241, 243, 244,
+        245, 246, 248, 249, 250, 250, 251, 252, 253, 253, 254, 254, 254, 255, 255, 255,
+        255, 255, 255, 255, 254, 254, 254, 253, 253, 252, 251, 250, 250, 249, 248, 246,
+        245, 244, 243, 241, 240, 239, 237, 235, 234, 232, 230, 228, 226, 224, 222, 220,
+        218, 216, 213, 211, 209, 206, 204, 201, 199, 196, 193, 191, 188, 185, 182, 179,
+        177, 174, 171, 168, 165, 162, 159, 156, 153, 150, 147, 144, 140, 137, 134, 131,
+        128, 125, 122, 119, 116, 112, 109, 106, 103, 100, 97, 94, 91, 88, 85, 82,
+        79, 77, 74, 71, 68, 65, 63, 60, 57, 55, 52, 50, 47, 45, 43, 40,
+        38, 36, 34, 32, 30, 28, 26, 24, 22, 21, 19, 17, 16, 15, 13, 12,
+        11, 10, 8, 7, 6, 6, 5, 4, 3, 3, 2, 2, 2, 1, 1, 1,
+        1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7, 8, 10,
+        11, 12, 13, 15, 16, 17, 19, 21, 22, 24, 26, 28, 30, 32, 34, 36,
+        38, 40, 43, 45, 47, 50, 52, 55, 57, 60, 63, 65, 68, 71, 74, 77,
+        79, 82, 85, 88, 91, 94, 97, 100, 103, 106, 109, 112, 116, 119, 122, 125
+    ];
+}
+
+// 15 bold 5x7 glyphs " FORWYGZANTIVM!" (bit 4 = leftmost column)
+functio wg_formae() -> acies<u8, 105> {
+    redde [
+        0, 0, 0, 0, 0, 0, 0,   // space
+        31, 31, 24, 30, 30, 24, 24,   // F
+        14, 31, 27, 27, 27, 31, 14,   // O
+        30, 31, 27, 31, 30, 27, 27,   // R
+        27, 27, 27, 27, 31, 31, 10,   // W
+        27, 27, 31, 14, 14, 14, 14,   // Y
+        14, 31, 24, 27, 27, 31, 14,   // G
+        31, 31, 3, 6, 12, 31, 31,   // Z
+        14, 31, 27, 31, 31, 27, 27,   // A
+        27, 31, 31, 31, 27, 27, 27,   // N
+        31, 31, 14, 14, 14, 14, 14,   // T
+        31, 31, 14, 14, 14, 31, 31,   // I
+        27, 27, 27, 27, 31, 14, 14,   // V
+        27, 31, 31, 31, 27, 27, 27,   // M
+        14, 14, 14, 14, 14, 0, 14   // !
+    ];
+}
+
+functio wg_octo(v: mensura) -> mensura {
+    firma b: u8 = v sicut u8;
+    redde b sicut mensura;
+}
+
+functio wg_clamp(v: mensura) -> u8 {
+    si v gt 255 {
+        redde 255;
+    }
+    si v lt 0 {
+        redde 0;
+    }
+    redde v sicut u8;
+}
+
+functio wg_verbum(r: acies<u8, 17>, p: mensura) -> u32 {
+    redde r[p] sicut u32 + (r[p + 1] sicut u32 sursum 8) + (r[p + 2] sicut u32 sursum 16)
+        + (r[p + 3] sicut u32 sursum 24);
+}
+
+// Flag material at cloth coordinate (uu, yy): 0 purple, 1 white, 2 crimson, 3 gold.
+// uu = x - pole, compared as uu * 900 against band * 157;
+// yy compared as yy * 600 against band * 82.
+functio wg_materia(uu: mensura, yy: mensura) -> mensura {
+    firma u: mensura = uu * 900;
+    firma v: mensura = yy * 600;
+    mutabilis hc: mensura = 0;
+    si v ge 18450 {
+        si v lt 20500 { hc = 1; }
+    }
+    si v ge 20500 {
+        si v lt 22550 { hc = 2; }
+    }
+    si v ge 22550 {
+        si v lt 26732 { hc = 3; }
+    }
+    si v ge 26732 {
+        si v lt 28782 { hc = 2; }
+    }
+    si v ge 28782 {
+        si v lt 30832 { hc = 1; }
+    }
+    mutabilis vc: mensura = 0;
+    si u ge 93258 {
+        si u lt 97183 { vc = 1; }
+    }
+    si u ge 97183 {
+        si u lt 101108 { vc = 2; }
+    }
+    si u ge 101108 {
+        si u lt 109115 { vc = 3; }
+    }
+    si u ge 109115 {
+        si u lt 113040 { vc = 2; }
+    }
+    si u ge 113040 {
+        si u lt 116965 { vc = 1; }
+    }
+    si hc eq 3 {
+        redde 3;
+    }
+    si vc eq 3 {
+        redde 3;
+    }
+    si hc eq 2 {
+        redde 2;
+    }
+    si vc eq 2 {
+        redde 2;
+    }
+    si hc eq 1 {
+        redde 1;
+    }
+    si vc eq 1 {
+        redde 1;
+    }
+    redde 0;
+}
+
+// Vertical cloth displacement for screen column x (x ge 3), biased by +16.
+// Amplitude grows from the pinned hoist toward the fly; two harmonics.
+functio wg_disp(s: acies<u8, 256>, x: mensura, t: mensura, ph0: mensura) -> mensura {
+    firma uu: mensura = x - 3;
+    firma amp: mensura = 256 + uu * 6;
+    firma p1: mensura = wg_octo(uu * 3 + ph0 + 512 - wg_octo(t * 5));
+    firma p2: mensura = wg_octo(uu * 7 + t * 3 + ph0 * 2);
+    firma d: mensura = 6 * (s[p1] sicut mensura) + 2 * (s[p2] sicut mensura);
+    redde (d * amp) deorsum 17;
+}
+
+functio wg_pinge(
+    fb: &mutabilis acies<u8, 48000>,
+    mk: &mutabilis acies<u8, 16000>,
+    mr: &mutabilis acies<u8, 16000>,
+    t: mensura,
+    ph0: mensura
+) -> u8 {
+    firma s: acies<u8, 256> = wg_sinus();
+    firma font: acies<u8, 105> = wg_formae();
+    firma txt: acies<u8, 15> = [1, 2, 3, 0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+
+    // 1. night sky backdrop + bronze/gold flagpole
+    per y in 0..100 {
+        per x in 0..160 {
+            firma k: mensura = (y * 160 + x) * 3;
+            mutabilis r: mensura = 10;
+            mutabilis g: mensura = 6;
+            mutabilis b: mensura = 20;
+            si x lt 3 {
+                r = 90;
+                g = 60;
+                b = 20;
+                si x eq 1 {
+                    r = 170;
+                    g = 124;
+                    b = 44;
+                }
+            }
+            (*fb)[k] = r sicut u8;
+            (*fb)[k + 1] = g sicut u8;
+            (*fb)[k + 2] = b sicut u8;
+        }
+    }
+
+    // 2. waving cloth: inverse-map each screen column through its displacement
+    per x in 3..160 {
+        firma dyb: mensura = wg_disp(s, x, t, ph0);
+        firma dyc: mensura = (((256 + (x - 3) * 6) * 1024) deorsum 17);
+        mutabilis xa: mensura = x - 1;
+        mutabilis xb: mensura = x + 1;
+        si xa lt 3 { xa = 3; }
+        si xb gt 159 { xb = 159; }
+        firma dnb: mensura = wg_disp(s, xb, t, ph0);
+        firma dna: mensura = wg_disp(s, xa, t, ph0);
+        mutabilis light: mensura = 256;
+        si dnb ge dna {
+            light = 256 - (dnb - dna) * 22;
+        }
+        si dnb lt dna {
+            light = 256 + (dna - dnb) * 22;
+        }
+        si light lt 120 { light = 120; }
+        si light gt 400 { light = 400; }
+        firma uu: mensura = x - 3;
+        firma top: mensura = 10 + dyb - dyc;
+        per y in 0..100 {
+            si y ge top {
+                si y lt top + 82 {
+                    firma yy: mensura = y - top;
+                    firma mat: mensura = wg_materia(uu, yy);
+                    mutabilis r: mensura = 128;
+                    mutabilis g: mensura = 0;
+                    mutabilis b: mensura = 128;
+                    si mat eq 1 {
+                        r = 255;
+                        g = 255;
+                        b = 255;
+                    }
+                    si mat eq 2 {
+                        r = 220;
+                        g = 20;
+                        b = 60;
+                    }
+                    si mat eq 3 {
+                        r = 255;
+                        g = 215;
+                        b = 0;
+                    }
+                    firma fold: mensura = (s[wg_octo(yy * 5 + uu * 2 + 512 - wg_octo(t * 4))] sicut mensura) deorsum 3;
+                    mutabilis l: mensura = light + fold;
+                    si yy lt 1 {
+                        l = l - 40;
+                    }
+                    si yy ge 81 {
+                        l = l - 40;
+                    }
+                    si l ge 16 { l = l - 16; }
+                    si l lt 80 { l = 80; }
+                    si l le 256 {
+                        r = (r * l) deorsum 8;
+                        g = (g * l) deorsum 8;
+                        b = (b * l) deorsum 8;
+                    }
+                    si l gt 256 {
+                        firma k2: mensura = l - 256;
+                        r = r + (((255 - r) * k2) deorsum 8);
+                        g = g + (((255 - g) * k2) deorsum 8);
+                        b = b + (((255 - b) * k2) deorsum 8);
+                    }
+                    firma k: mensura = (y * 160 + x) * 3;
+                    (*fb)[k] = wg_clamp(r);
+                    (*fb)[k + 1] = wg_clamp(g);
+                    (*fb)[k + 2] = wg_clamp(b);
+                }
+            }
+        }
+    }
+
+    // 3. "FOR WYGZANTIVM!" mask: 2x bold 5x7, 12 px advance, 3 px/frame,
+    //    each letter riding its own sine bounce. The scroll repeats every
+    //    period frames so the marquee loops seamlessly.
+    per i in 0..16000 {
+        (*mk)[i] = 0;
+        (*mr)[i] = 0;
+    }
+    firma period: mensura = 160 + 15 * 12 + 8;
+    mutabilis tt: mensura = t;
+    dum tt ge period terminus 65536 {
+        tt = tt - period;
+    }
+    firma scroll: mensura = tt * 3;
+    mutabilis x0: mensura = 0;
+    mutabilis off: mensura = 0;
+    si scroll le 164 {
+        x0 = 164 - scroll;
+    }
+    si scroll gt 164 {
+        off = scroll - 164;
+    }
+    per n in 0..15 {
+        firma gi: mensura = txt[n] sicut mensura;
+        firma sv: mensura = s[wg_octo(t * 6 + n * 28 + ph0)] sicut mensura;
+        mutabilis gy: mensura = 40;
+        si sv ge 128 {
+            gy = 40 + (((sv - 128) * 3) deorsum 7);
+        }
+        si sv lt 128 {
+            gy = 40 - (((128 - sv) * 3) deorsum 7);
+        }
+        per rr in 0..7 {
+            firma bits: u8 = font[gi * 7 + rr];
+            per cc in 0..5 {
+                firma nn: u8 = (3 + cc) sicut u8;
+                si ((bits sursum nn) deorsum 7) eq 1 {
+                    per sy in 0..2 {
+                        per sx in 0..2 {
+                            firma pxb: mensura = x0 + n * 12 + cc * 2 + sx;
+                            mutabilis px: mensura = 0;
+                            mutabilis vis: mensura = 0;
+                            si pxb ge off {
+                                px = pxb - off;
+                                vis = 1;
+                            }
+                            firma py: mensura = gy + rr * 2 + sy;
+                            si vis eq 1 {
+                                si px lt 160 {
+                                    si py ge 0 {
+                                        si py lt 100 {
+                                            (*mk)[py * 160 + px] = 1;
+                                            (*mr)[py * 160 + px] = (rr * 2 + sy) sicut u8;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3a. drop shadow (down-right 2 px), darkening whatever is beneath
+    per y in 0..100 {
+        per x in 0..160 {
+            si x ge 2 {
+                si y ge 2 {
+                    si (*mk)[(y - 2) * 160 + x - 2] eq 1 {
+                        si (*mk)[y * 160 + x] eq 0 {
+                            firma k: mensura = (y * 160 + x) * 3;
+                            (*fb)[k] = (((*fb)[k] sicut mensura) deorsum 2) sicut u8;
+                            (*fb)[k + 1] = (((*fb)[k + 1] sicut mensura) deorsum 2) sicut u8;
+                            (*fb)[k + 2] = (((*fb)[k + 2] sicut mensura) deorsum 2) sicut u8;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3b. 1 px dark royal outline (4-neighbourhood)
+    per y in 0..100 {
+        per x in 0..160 {
+            si (*mk)[y * 160 + x] eq 0 {
+                mutabilis near: mensura = 0;
+                si x gt 0 {
+                    si (*mk)[y * 160 + x - 1] eq 1 { near = 1; }
+                }
+                si x lt 159 {
+                    si (*mk)[y * 160 + x + 1] eq 1 { near = 1; }
+                }
+                si y gt 0 {
+                    si (*mk)[(y - 1) * 160 + x] eq 1 { near = 1; }
+                }
+                si y lt 99 {
+                    si (*mk)[(y + 1) * 160 + x] eq 1 { near = 1; }
+                }
+                si near eq 1 {
+                    firma k: mensura = (y * 160 + x) * 3;
+                    (*fb)[k] = 22;
+                    (*fb)[k + 1] = 0;
+                    (*fb)[k + 2] = 26;
+                }
+            }
+        }
+    }
+
+    // 3c. letters: gold-to-ivory vertical gradient + sweeping metallic shimmer
+    per y in 0..100 {
+        per x in 0..160 {
+            si (*mk)[y * 160 + x] eq 1 {
+                firma row: mensura = (*mr)[y * 160 + x] sicut mensura;
+                firma sv: mensura = s[wg_octo(x * 3 + 512 - wg_octo(t * 7))] sicut mensura;
+                mutabilis k2: mensura = 0;
+                si sv gt 150 {
+                    k2 = ((sv - 150) * 12) deorsum 3;
+                }
+                firma k: mensura = (y * 160 + x) * 3;
+                (*fb)[k] = wg_clamp(255 - (row deorsum 1));
+                (*fb)[k + 1] = wg_clamp(206 - row * 4 + (k2 deorsum 1));
+                (*fb)[k + 2] = wg_clamp(36 + row * 2 + k2);
+            }
+        }
+    }
+    redde 0;
+}
+
+functio wg_machina(l: Lector, s: Scriptor) -> u8 {
+    mutabilis r: acies<u8, 17> = [0; 17];
+    si l.lege_octetos(r, 17) ne 17 {
+        redde 1;
+    }
+    si r[0] ne 0x53 { redde 1; }
+    si r[1] ne 0x4F { redde 1; }
+    si r[2] ne 0x4D { redde 1; }
+    si r[3] ne 0x31 { redde 1; }
+    si r[4] ne 14 { redde 1; }
+    firma finis: u16 = l.lege_octeto();
+    si finis ne 256 {
+        redde 1;
+    }
+    firma praetermitte: mensura = wg_verbum(r, 5) sicut mensura;
+    firma tabulae: mensura = wg_verbum(r, 9) sicut mensura;
+    mutabilis semen: u32 = wg_verbum(r, 13);
+    si semen eq 0 {
+        semen = 0x9E3779B9;
+    }
+    firma ph0: mensura = wg_octo((semen sicut mensura) * 37);
+
+    mutabilis fb: acies<u8, 48000> = [0; 48000];
+    mutabilis mk: acies<u8, 16000> = [0; 16000];
+    mutabilis mr: acies<u8, 16000> = [0; 16000];
+
+    per f in 0..(praetermitte + tabulae) {
+        si f ge praetermitte {
+            firma st: u8 = wg_pinge(fb, mk, mr, f, ph0);
+            si s.scribe_octetos(fb, 48000) ne 48000 {
+                redde 2;
+            }
+        }
+    }
+    redde 0;
+}
+
+publica functio initium(m: Mundus) -> u8 {
+    firma a = m.ambitus();
+    sub ambitus = a;
+    firma l = Lector.ab_introitu(a);
+    firma s = Scriptor.ad_exitum(a);
+    redde wg_machina(l, s);
+}
