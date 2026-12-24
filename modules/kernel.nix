@@ -197,6 +197,32 @@ in
     # On "asahi", nixos-apple-silicon owns boot.kernelPackages (linux-asahi).
     boot.kernelPackages = lib.mkIf (cfg.variant != "asahi") (lib.mkForce selectedKernel);
 
+    # linux-asahi 7.3.x is built against the nixos-25.11 kernel common-config,
+    # which still sets CRYPTO_DRBG_CTR, CRYPTO_DRBG_HASH and
+    # RANDOM_KMALLOC_CACHES as required options. Linux 7.2 removed the two
+    # DRBG mode symbols (the DRBG is now plain CRYPTO_DRBG) and turned
+    # RANDOM_KMALLOC_CACHES into a hidden transitional symbol for
+    # KMALLOC_PARTITION_CACHES, so generate-config.pl fails the kernel config
+    # with "error: unused option". Drop the stale symbols and enable their
+    # 7.2+ successors, mirroring current nixpkgs common-config.nix.
+    # mkForce is required because "unset" merges with the common-config "yes".
+    boot.kernelPatches = lib.mkIf
+      (cfg.variant == "asahi"
+        && lib.versionAtLeast config.boot.kernelPackages.kernel.version "7.2")
+      [{
+        name = "asahi-kconfig-7.2-renames";
+        patch = null;
+        structuredExtraConfig = with lib.kernel; {
+          CRYPTO_DRBG_CTR = lib.mkForce unset;
+          CRYPTO_DRBG_HASH = lib.mkForce unset;
+          RANDOM_KMALLOC_CACHES = lib.mkForce unset;
+
+          CRYPTO_DRBG = yes;
+          KMALLOC_PARTITION_CACHES = yes;
+          KMALLOC_PARTITION_RANDOM = yes;
+        };
+      }];
+
     # KVM modules live per-host in hardware-configuration.nix (kvm-amd on the
     # AMD host, kvm-intel on the Intel/Optimus hosts). Thermal policy lives in
     # modules/platform.nix (thermald for Intel CPUs; amd_pstate for AMD).
