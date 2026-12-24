@@ -14,7 +14,8 @@ those steps.
 
 1. **Target page.** This replaces upstream's desktop and unfree pages. It
    offers `installTargets` from `flake.nix` (Framework 16, Framework 13, Intel,
-   Intel + Nvidia), plus **Plain NixOS**, which runs upstream's unmodified job.
+   Intel + Nvidia, Generic x86_64), plus **Plain NixOS**, which runs upstream's
+   unmodified job.
 2. **Install step** (`installer/calamares/distroinstall/main.py`):
    - It copies this flake, the ISO's own revision, to `/mnt/etc/nixos`. Any
      existing `/etc/nixos` is moved aside to `/etc/nixos.before-Oligarchy`.
@@ -60,6 +61,26 @@ evaluation has nothing to warn about.
 `git add hosts/installed`: a git flake sees only tracked files, and without
 them `#installed` disappears.
 
+## Hardware detection: `hosts/installed/platform.json`
+
+For the `nixos-generic` target (any non-Framework desktop or laptop),
+`oligarchy-hw-detect` probes DMI, CPU vendor, PCI GPUs (including decimal
+PRIME bus IDs for Intel+Nvidia and AMD+Nvidia laptops), system batteries
+(ignoring peripheral `Device`-scope batteries), and touchpads:
+
+```bash truth:ignore
+sudo oligarchy-hw-detect --write-platform /mnt/etc/nixos/hosts/installed/platform.json
+```
+
+When `hosts/installed/platform.json` (schema 1) is present, `mkInstalled`
+imports `installer/platform.nix` after `target.modules` and before
+`hosts/installed/local.nix`, so detected hardware settings override the generic
+target's defaults while owner edits in `hosts/installed/local.nix` still win
+without `lib.mkForce`. Because the vendored ArchibaldOS installer files stay
+byte-identical with upstream, an upstream ArchibaldOS post-install hook is
+planned to invoke `oligarchy-hw-detect --write-platform` automatically during
+both graphical Calamares and CLI installs.
+
 ## From a TTY: `oligarchy-install`
 
 ```bash truth:ignore
@@ -85,8 +106,8 @@ still works.
 
 | gate | what it does | cost |
 |---|---|---|
-| `.#installer-unit` | Runs the job's 9 unit tests against this nixpkgs' real upstream job. It also checks the generated `settings.conf`, that a doctored upstream fails the build (the drift guard), and `oligarchy-install --dry-run`. | seconds |
-| `.#installer-contract` | Evaluates the Framework 16 fixture (UEFI, German) and the Intel fixture (BIOS, LUKS, autologin), plus one with a future schema. It asserts the target is kept, and that the host name, account, locale, boot loader and LUKS are the user's. It also asserts that no maintainer key and no maintainer git identity survive. | three system evaluations; `legacyPackages` |
+| `.#installer-unit` | Runs the job's 9 unit tests against this nixpkgs' real upstream job, checks the generated `settings.conf`, the drift guard, `oligarchy-install --dry-run`, and `oligarchy-hw-detect --write-platform` against fake sysfs/proc/lspci fixtures (desktop NVIDIA, AMD+NVIDIA laptop with hex bus ID, Framework 16). | seconds |
+| `.#installer-contract` | Evaluates the Framework 16, Intel, and `nixos-generic` fixtures (NVIDIA desktop with `local.nix`, AMD+NVIDIA laptop, no `platform.json`, and bad schema). Asserts target, identity, locale, boot loader, LUKS, `platform.json` mapping, and `local.nix` override precedence. | seven system evaluations; `legacyPackages` |
 
 ## Not verified
 

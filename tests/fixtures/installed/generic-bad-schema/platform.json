@@ -1,0 +1,5 @@
+{
+  "cpu": "amd",
+  "gpu": "nvidia",
+  "schema": 2
+}

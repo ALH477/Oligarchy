@@ -16,6 +16,10 @@ let
   cfg = name: (mkInstalled (../fixtures/installed + "/${name}")).config;
   fw = cfg "fw16-efi";
   intel = cfg "intel-bios-luks";
+  genNvidia = cfg "generic-nvidia-desktop";
+  genAmdNvidia = cfg "generic-amd-nvidia-laptop";
+  genNoPlat = cfg "generic-no-platform";
+  genBadSchema = cfg "generic-bad-schema";
   failedAssertions = c: map (a: a.message) (lib.filter (a: !a.assertion) c.assertions);
 
   # Every authorized key on the machine, any account.
@@ -119,6 +123,48 @@ let
     {
       name = "both installs evaluate with no failed assertion";
       ok = failedAssertions fw == [ ] && failedAssertions intel == [ ];
+    }
+
+    # ── generic target + hosts/installed/platform.json ─────────────────────
+    {
+      name = "generic-nvidia-desktop: platform.json sets nvidia desktop, battery=false, touchpad=false, framework=false";
+      ok = genNvidia.custom.platform.gpu == "nvidia"
+        && genNvidia.custom.platform.cpu == "amd"
+        && genNvidia.custom.platform.formFactor == "desktop"
+        && genNvidia.custom.platform.battery == false
+        && genNvidia.custom.platform.touchpad == false
+        && genNvidia.custom.platform.framework == false
+        && genNvidia.custom.platform.frameworkModel == null;
+    }
+    {
+      name = "generic-nvidia-desktop: hosts/installed/local.nix overrides platform.json/target defaults without mkForce";
+      ok = genNvidia.custom.platform.nvidia.open == false
+        && genNvidia.custom.platform.bootIntroResolution == "3840x2160";
+    }
+    {
+      name = "generic-amd-nvidia-laptop: platform.json sets amd-nvidia PRIME bus IDs, laptop battery & touchpad";
+      ok = genAmdNvidia.custom.platform.gpu == "amd-nvidia"
+        && genAmdNvidia.custom.platform.nvidia.igpuVendor == "amd"
+        && genAmdNvidia.custom.platform.nvidia.amdgpuBusId == "PCI:197:0:0"
+        && genAmdNvidia.custom.platform.nvidia.nvidiaBusId == "PCI:1:0:0"
+        && genAmdNvidia.custom.platform.formFactor == "laptop"
+        && genAmdNvidia.custom.platform.battery == true
+        && genAmdNvidia.custom.platform.touchpad == true
+        && genAmdNvidia.custom.platform.framework == false;
+    }
+    {
+      name = "generic-no-platform: falls back cleanly to gpu=auto, framework=false, zero failed assertions";
+      ok = genNoPlat.custom.platform.gpu == "auto"
+        && genNoPlat.custom.platform.framework == false
+        && failedAssertions genNoPlat == [ ];
+    }
+    {
+      name = "generic-bad-schema: platform.json with schema != 1 fails an assertion";
+      ok = lib.any (lib.hasInfix "schema 2") (failedAssertions genBadSchema);
+    }
+    {
+      name = "generic installs with valid platform.json evaluate with no failed assertion";
+      ok = failedAssertions genNvidia == [ ] && failedAssertions genAmdNvidia == [ ];
     }
   ];
 
