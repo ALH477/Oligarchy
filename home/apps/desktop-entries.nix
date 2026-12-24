@@ -1,4 +1,4 @@
-{ pkgs, lib, ... }:
+{ pkgs, lib, osConfig ? { }, ... }:
 
 let
   # Kept in sync with configuration.nix's icewm-menu launcher — see that
@@ -101,14 +101,16 @@ in
     Exec=${mkSteamExec " steam://open/friends"}
   '';
 
-  home.file.".local/share/applications/dsp-status.desktop".text = ''
-    [Desktop Entry]
-    Type=Application
-    Name=DSP Status
-    Comment=DSP coprocessor VM status
-    Icon=audio-card
-    Exec=${pkgs.kitty}/bin/kitty --class dsp-status -e dsp-status
-    Categories=Audio;System;
-    Terminal=false
-  '';
+  home.file.".local/share/applications/dsp-status.desktop" = lib.mkIf (osConfig.custom.vm.dsp.enable or false) {
+    text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=DSP Status
+      Comment=DSP coprocessor VM status
+      Icon=audio-card
+      Exec=${pkgs.kitty}/bin/kitty --class dsp-status -e dsp-status
+      Categories=Audio;System;
+      Terminal=false
+    '';
+  };
 }
