@@ -1,0 +1,66 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 DeMoD LLC
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# vexillum-play -- play the vexillum Exsecutor screensaver fullscreen in mpv.
+# Installed by the vexillum Slackware package built from ALH477/Oligarchy.
+
+set -u
+
+fps=${FPS:-20}
+
+usage() {
+  cat <<EOF
+usage: vexillum-play [--vo OUTPUT] [MPV_ARGS...]
+
+Plays the animated DEVS MEVS / MISERERE NOBIS heraldic banner fullscreen.
+Needs vexillum and mpv on PATH. Esc or q quits.
+  --vo OUTPUT   mpv video output (default: mpv's own; try drm or caca on a console)
+  FPS=N         frame rate, default 20
+EOF
+}
+
+case "${1:-}" in
+  -h | --help)
+    usage
+    exit 0
+    ;;
+esac
+
+for cmd in vexillum mpv; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    echo "vexillum-play: $cmd not found on PATH" >&2
+    exit 1
+  fi
+done
+
+# u32 little-endian. %b expands the escapes after the substitution.
+le32() {
+  printf '%b' "$(printf '\\%03o\\%03o\\%03o\\%03o' \
+    $(($1 & 255)) $((($1 >> 8) & 255)) $((($1 >> 16) & 255)) $((($1 >> 24) & 255)))"
+}
+
+# The 17-byte SOM1 request: "SOM1", effect id 13, frames to skip,
+# frames to write (0xFFFFFFFF = forever), seed.
+request() {
+  printf 'SOM1'
+  printf '%b' '\015'
+  le32 "$1"
+  le32 "$2"
+  le32 "$3"
+}
+
+# One engine run per request: vexillum reads exactly one 17-byte request.
+# When mpv exits, vexillum dies of SIGPIPE and the loop ends.
+produce() {
+  while :; do
+    # The seed is the engine's only source of variation; it has none itself.
+    seed=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
+    request 0 4294967295 "$seed" | vexillum || return 0
+  done
+}
+
+produce | mpv --no-config --demuxer=rawvideo \
+  --demuxer-rawvideo-w=160 --demuxer-rawvideo-h=100 \
+  --demuxer-rawvideo-mp-format=rgb24 --demuxer-rawvideo-fps="$fps" \
+  --fs --ao=null --stop-screensaver=no "$@" -
