@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: BSD-3-Clause
+# Only the builder scripts go into the image.
+*
+!builder.py
+!server.py
+!ui.html
+!preflight.sh
+!entrypoint.sh

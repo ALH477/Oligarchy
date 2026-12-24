@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<!--
+SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+SPDX-License-Identifier: BSD-3-Clause
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oligarchy Image Builder</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --fg:#e6e8ee; --muted:#9aa3b2; --accent:#7c5cff; --ok:#2ecc71; --warn:#f1c40f; --err:#e74c3c; --border:#2a2f3a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding:22px 28px 10px; }
+  h1 { margin:0; font-size:24px; } h1 span { color:var(--accent); }
+  header p { margin:4px 0 0; color:var(--muted); }
+  main { display:grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap:18px; padding:14px 28px 40px; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  section { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:18px 20px; margin-bottom:18px; }
+  h2 { margin:0 0 12px; font-size:17px; }
+  label { display:block; margin:10px 0 4px; color:var(--muted); font-size:13px; }
+  input[type=text], select, textarea { width:100%; background:var(--panel2); color:var(--fg); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font:inherit; }
+  textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; min-height:90px; }
+  .row { display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
+  .check { display:flex; align-items:center; gap:8px; margin:8px 0; }
+  .check label { margin:0; color:var(--fg); font-size:14px; }
+  .note { color:var(--muted); font-size:13px; margin:6px 0; }
+  .pro { border-left:3px solid var(--accent); padding:6px 10px; background:var(--panel2); border-radius:6px; font-size:13px; margin:8px 0; }
+  button { background:var(--accent); color:white; border:0; border-radius:8px; padding:9px 16px; font:inherit; cursor:pointer; margin:6px 8px 0 0; }
+  button.secondary { background:var(--panel2); border:1px solid var(--border); }
+  button.danger { background:var(--err); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .badges { display:flex; flex-wrap:wrap; gap:8px; }
+  .badge { border-radius:999px; padding:4px 12px; font-size:13px; border:1px solid var(--border); background:var(--panel2); }
+  .badge.ok { border-color:var(--ok); } .badge.warn { border-color:var(--warn); } .badge.error { border-color:var(--err); }
+  .badge b { margin-right:6px; } .ok b { color:var(--ok);} .warn b { color:var(--warn);} .error b { color:var(--err);}
+  pre { background:#0b0d11; border:1px solid var(--border); border-radius:8px; padding:10px; overflow:auto; font-size:12.5px; white-space:pre-wrap; }
+  #log { height:320px; white-space:pre; }
+  .errors { color:var(--err); } .warnings { color:var(--warn); }
+  table { width:100%; border-collapse:collapse; font-size:13px; } td, th { text-align:left; padding:6px 4px; border-bottom:1px solid var(--border); vertical-align:top; }
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:12.5px; word-break:break-all; }
+  details summary { cursor:pointer; color:var(--muted); }
+  .pill { font-size:12px; padding:2px 8px; border-radius:999px; background:var(--panel2); border:1px solid var(--border); }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Oligarchy</span> Image Builder</h1>
+  <p>Build a dedicated Oligarchy install ISO with your profile, account, locale, SSH keys and DeMoD settings baked in.</p>
+</header>
+<main>
+  <div>
+    <section>
+      <h2>Preflight <span id="pf-overall" class="pill">checking…</span></h2>
+      <div id="badges" class="badges"></div>
+      <p class="note" id="pf-source"></p>
+    </section>
+
+    <section>
+      <h2>Image settings</h2>
+      <label for="profile">Hardware profile (preselected on the installer's target page)</label>
+      <select id="profile"></select>
+      <div class="row">
+        <div><label for="hostname">Host name</label><input type="text" id="hostname"></div>
+        <div><label for="username">User name</label><input type="text" id="username"></div>
+      </div>
+      <div class="row">
+        <div><label for="timezone">Time zone</label><input type="text" id="timezone" list="tzs"><datalist id="tzs"></datalist></div>
+        <div><label for="keymap">Keyboard layout (xkb)</label><input type="text" id="keymap" placeholder="us, de, fr…"></div>
+      </div>
+      <label for="ssh">SSH public keys (one per line, the contents of your .pub file)</label>
+      <textarea id="ssh" placeholder="ssh-ed25519 AAAA… you@laptop"></textarea>
+
+      <h2 style="margin-top:18px">DeMoD</h2>
+      <div class="check"><input type="checkbox" id="demod-enable"><label for="demod-enable">Install the DeMoD desktop suite (TERMINUS, Mixer, DSP Studio)</label></div>
+      <label for="demod-engine">Engine</label>
+      <select id="demod-engine">
+        <option value="local">local: engine runs on this machine (default)</option>
+        <option value="remote">remote: engine runs in the DSP VM (professional work)</option>
+      </select>
+      <div class="check"><input type="checkbox" id="demod-dspvm"><label for="demod-dspvm">Install the isolated ArchibaldOS DSP VM</label></div>
+      <div class="pro">For professional audio/DSP work, the DSP VM is recommended: choose <b>remote</b> and tick <b>DSP VM</b>.</div>
+
+      <label for="pkgs">Extra packages (nixpkgs names, comma or space separated)</label>
+      <input type="text" id="pkgs" placeholder="htop, neovim, kdePackages.kate">
+
+      <details style="margin-top:12px">
+        <summary>Advanced: extra Nix for the installed system (local.nix snippet)</summary>
+        <p class="note">A NixOS module, e.g. <code>{ ... }: { services.printing.enable = true; }</code>. It is imported after the settings above. Only use Nix you trust.</p>
+        <textarea id="localnix" spellcheck="false"></textarea>
+      </details>
+
+      <div style="margin-top:14px">
+        <button id="preview" class="secondary">Validate / Preview Nix</button>
+        <button id="build">Build Image</button>
+        <button id="cancel" class="danger" disabled>Cancel</button>
+      </div>
+      <ul id="errors" class="errors"></ul>
+      <ul id="warnings" class="warnings"></ul>
+    </section>
+  </div>
+
+  <div>
+    <section id="preview-box" hidden>
+      <h2>Preview</h2>
+      <p class="note">Written into the ISO's source as <code id="pv-path"></code>; the installer copies it to <code>/etc/nixos/hosts/installed/local.nix</code>.</p>
+      <pre id="pv-nix"></pre>
+      <div id="pv-extra-box" hidden><p class="note">Advanced snippet (<code>hosts/installed/local-extra.nix</code>):</p><pre id="pv-extra"></pre></div>
+      <p class="note">Build command:</p>
+      <pre id="pv-cmd"></pre>
+      <p class="note">Output: <code id="pv-out"></code></p>
+    </section>
+
+    <section>
+      <h2>Build <span id="state" class="pill">idle</span></h2>
+      <pre id="log"></pre>
+      <div id="done" hidden>
+        <h2>Image ready</h2>
+        <p><a id="dl" href="#">Download ISO</a></p>
+        <p>SHA256: <code id="done-sha"></code></p>
+        <h2 style="margin-top:12px">Flash it to a USB stick</h2>
+        <ul>
+          <li><b>Windows:</b> <a href="https://rufus.ie" target="_blank" rel="noopener">Rufus</a> or <a href="https://etcher.balena.io" target="_blank" rel="noopener">balenaEtcher</a>. In Rufus pick the ISO, the USB drive, and write in DD mode if asked.</li>
+          <li><b>macOS:</b> balenaEtcher, or in Terminal: <code>diskutil list</code> to find the stick (e.g. disk4), <code>diskutil unmountDisk /dev/disk4</code>, then <code>sudo dd if=out/&lt;image&gt;.iso of=/dev/rdisk4 bs=4m status=progress</code>. Check the disk number carefully: dd erases the target.</li>
+          <li><b>Linux:</b> <code>sudo dd if=out/&lt;image&gt;.iso of=/dev/sdX bs=4M status=progress oflag=sync</code>.</li>
+        </ul>
+        <p class="note">Boot the stick, run the installer, and your settings are applied to the installed system. The host name, user name, time zone and keyboard chosen here win over the installer's answers; disk layout, encryption and password are still chosen during install.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Finished images in <code>out/</code></h2>
+      <table><thead><tr><th>File</th><th>Size</th><th>SHA256</th></tr></thead><tbody id="outputs"><tr><td colspan="3" class="note">none yet</td></tr></tbody></table>
+    </section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let pollTimer = null;
+
+function fillForm(cfg) {
+  $("profile").value = cfg.profile;
+  $("hostname").value = cfg.hostname;
+  $("username").value = cfg.username;
+  $("timezone").value = cfg.timezone;
+  $("keymap").value = cfg.keymap;
+  $("ssh").value = (cfg.sshAuthorizedKeys || []).join("\n");
+  const d = cfg.demod || {};
+  $("demod-enable").checked = !!d.enable;
+  $("demod-engine").value = d.engine || "local";
+  $("demod-dspvm").checked = !!d.dspVm;
+  $("pkgs").value = (cfg.extraPackages || []).join(", ");
+  $("localnix").value = cfg.localNix || "";
+}
+
+function readForm() {
+  const lines = (s) => s.split("\n").map(x => x.trim()).filter(Boolean);
+  return {
+    schema: 1,
+    profile: $("profile").value,
+    hostname: $("hostname").value.trim(),
+    username: $("username").value.trim(),
+    timezone: $("timezone").value.trim(),
+    keymap: $("keymap").value.trim(),
+    sshAuthorizedKeys: lines($("ssh").value),
+    demod: { enable: $("demod-enable").checked, engine: $("demod-engine").value, dspVm: $("demod-dspvm").checked },
+    extraPackages: $("pkgs").value.split(/[\s,]+/).map(x => x.trim()).filter(Boolean),
+    localNix: $("localnix").value.trim() ? $("localnix").value : null,
+  };
+}
+
+function showMessages(errors, warnings) {
+  $("errors").innerHTML = (errors || []).map(e => "<li>" + esc(e) + "</li>").join("");
+  $("warnings").innerHTML = (warnings || []).map(e => "<li>" + esc(e) + "</li>").join("");
+}
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  let data = {};
+  try { data = await r.json(); } catch (e) {}
+  return { ok: r.ok, status: r.status, data };
+}
+
+async function loadPreflight() {
+  const { data } = await api("/api/preflight");
+  $("pf-overall").textContent = data.status || "unknown";
+  $("badges").innerHTML = (data.checks || []).map(c =>
+    '<span class="badge ' + esc(c.status) + '" title="' + esc(c.message) + '"><b>' +
+    (c.status === "ok" ? "●" : c.status === "warn" ? "▲" : "✖") + "</b>" + esc(c.name) + ": " + esc(c.message) + "</span>").join("");
+  $("pf-source").textContent = data.source ? "Source: " + data.source.description : "";
+}
+
+async function loadOutputs() {
+  const { data } = await api("/api/outputs");
+  const rows = (data.outputs || []).map(o =>
+    "<tr><td><a href='/download/" + encodeURIComponent(o.name) + "'>" + esc(o.name) + "</a></td><td>" +
+    (o.size / 1048576).toFixed(1) + " MiB</td><td><code>" + esc(o.sha256 || "") + "</code></td></tr>");
+  $("outputs").innerHTML = rows.length ? rows.join("") : '<tr><td colspan="3" class="note">none yet</td></tr>';
+}
+
+async function init() {
+  const defs = (await api("/api/defaults")).data;
+  $("profile").innerHTML = Object.entries(defs.profiles || {}).map(([id, name]) =>
+    '<option value="' + esc(id) + '">' + esc(name) + " (" + esc(id) + ")</option>").join("");
+  $("tzs").innerHTML = ["America/Los_Angeles","America/Denver","America/Chicago","America/New_York","UTC","Europe/London","Europe/Berlin","Europe/Paris","Asia/Tokyo","Australia/Sydney"]
+    .map(t => '<option value="' + t + '">').join("");
+  const saved = (await api("/api/config")).data;
+  fillForm(saved.config || defs.defaults);
+  if (saved.savedErrors) showMessages(["Saved config/image.json is invalid: " + saved.savedErrors.join("; ")]);
+  loadPreflight();
+  loadOutputs();
+  const st = (await api("/api/status")).data;
+  if (st.state === "running") startPolling();
+  updateState(st);
+}
+
+$("preview").onclick = async () => {
+  const r = await api("/api/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(readForm()) });
+  if (!r.ok) { showMessages(r.data.errors || ["preview failed"]); return; }
+  showMessages([], r.data.warnings);
+  $("preview-box").hidden = false;
+  $("pv-path").textContent = r.data.localNixPath;
+  $("pv-nix").textContent = r.data.localNix;
+  $("pv-extra-box").hidden = !r.data.localExtra;
+  $("pv-extra").textContent = r.data.localExtra || "";
+  $("pv-cmd").textContent = r.data.command;
+  $("pv-out").textContent = "out/" + r.data.output;
+};
+
+$("build").onclick = async () => {
+  const r = await api("/api/build", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(readForm()) });
+  if (!r.ok) { showMessages(r.data.errors || ["build could not start"]); return; }
+  showMessages([], r.data.warnings);
+  $("done").hidden = true;
+  $("log").textContent = "";
+  startPolling();
+};
+
+$("cancel").onclick = async () => { await api("/api/cancel", { method: "POST" }); };
+
+function updateState(st) {
+  $("state").textContent = st.state || "idle";
+  const running = st.state === "running";
+  $("build").disabled = running;
+  $("cancel").disabled = !running;
+  if (st.state === "succeeded" && st.result) {
+    $("done").hidden = false;
+    const name = st.result.iso.split("/").pop();
+    $("dl").href = "/download/" + encodeURIComponent(name);
+    $("dl").textContent = "Download " + name;
+    $("done-sha").textContent = st.result.sha256;
+  }
+}
+
+function startPolling() {
+  if (pollTimer) return;
+  let since = 0;
+  $("log").textContent = "";
+  const tick = async () => {
+    const l = (await api("/api/logs?since=" + since)).data;
+    if (since === 0 && l.since === 0 && l.next < since) since = 0;
+    if (l.lines && l.lines.length) {
+      $("log").textContent += l.lines.join("\n") + "\n";
+      $("log").scrollTop = $("log").scrollHeight;
+    }
+    since = l.next || 0;
+    const st = (await api("/api/status")).data;
+    updateState(st);
+    if (st.state !== "running") {
+      clearInterval(pollTimer); pollTimer = null;
+      loadOutputs();
+    }
+  };
+  pollTimer = setInterval(tick, 1000);
+  tick();
+}
+
+init();
+</script>
+</body>
+</html>
