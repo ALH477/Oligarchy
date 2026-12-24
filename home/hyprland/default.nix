@@ -666,6 +666,11 @@ in
         "center, class:^(Windscribe2?)$"
         "animation slide, class:^(floating-term)$"
 
+        # DeMoD native SDL2 desktop applications (StartupWMClass=DeMoD)
+        "opaque, class:^(DeMoD)$"
+        "noblur, class:^(DeMoD)$"
+        "nodim, class:^(DeMoD)$"
+
         # Tool windows
         "float, title:^(Thermal Status|DCF Control|DCF Logs|AI Stack)$"
         "size 650 500, title:^(Thermal Status|DCF Control|DCF Logs|AI Stack)$"

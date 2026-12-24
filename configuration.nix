@@ -17,6 +17,7 @@
     ./modules/dcf-tray.nix
     ./modules/dcf-mesh-agent.nix
     ./modules/hypr-controller/nixos-module.nix
+    ./modules/demod
     ./modules/terminus-dev.nix
     ./modules/gamepad-bluetooth
     ./modules/session-resume.nix
