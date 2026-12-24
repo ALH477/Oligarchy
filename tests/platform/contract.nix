@@ -85,6 +85,35 @@ let
       ok = (c "nixos-generic").networking.hostName == "nixos-generic";
     }
     {
+      name = "nixos-generic: no framework-tool in environment.systemPackages";
+      ok = !(lib.any (pkg: (pkg.pname or pkg.name or "") == "framework-tool") (c "nixos-generic").environment.systemPackages);
+    }
+    {
+      name = "nixos-generic: no Framework 32ac udev rule";
+      ok = !(lib.hasInfix ''ATTR{idVendor}=="32ac"'' (c "nixos-generic").services.udev.extraRules);
+    }
+    {
+      name = "nixos-generic: no pcie_aspm=off or threadirqs in boot.kernelParams";
+      ok = !(lib.elem "pcie_aspm=off" (c "nixos-generic").boot.kernelParams)
+        && !(lib.elem "threadirqs" (c "nixos-generic").boot.kernelParams);
+    }
+    {
+      name = "nixos-generic: no fixed 32 GiB /swapfile in swapDevices";
+      ok = (c "nixos-generic").swapDevices == [ ];
+    }
+    {
+      name = "nixos-generic: services.fprintd.enable == false";
+      ok = (c "nixos-generic").services.fprintd.enable == false;
+    }
+    {
+      name = "nixos-generic: logind HandleLidSwitch == \"suspend\"";
+      ok = (c "nixos-generic").services.logind.settings.Login.HandleLidSwitch == "suspend";
+    }
+    {
+      name = "nixos-generic: boot-intro resolution == \"1920x1080\"";
+      ok = (c "nixos-generic").services.boot-intro.resolution == "1920x1080";
+    }
+    {
       name = "nixos-generic evaluates with no failed assertion";
       ok = lib.filter (a: !a.assertion) (c "nixos-generic").assertions == [ ];
     }
@@ -94,6 +123,17 @@ let
       name = "anti-vacuity: nixos still enables fw-fanctrl and usbcore.autosuspend=-1";
       ok = (c "nixos").hardware.fw-fanctrl.enable
         && lib.elem "usbcore.autosuspend=-1" (c "nixos").boot.kernelParams;
+    }
+    {
+      name = "anti-vacuity: nixos keeps framework-tool, 32ac udev rule, pcie_aspm=off, threadirqs, 32 GiB swapfile, fprintd, lid ignore, 2560x1600";
+      ok = lib.any (pkg: (pkg.pname or pkg.name or "") == "framework-tool") (c "nixos").environment.systemPackages
+        && lib.hasInfix ''ATTR{idVendor}=="32ac"'' (c "nixos").services.udev.extraRules
+        && lib.elem "pcie_aspm=off" (c "nixos").boot.kernelParams
+        && lib.elem "threadirqs" (c "nixos").boot.kernelParams
+        && lib.any (s: (s.device or "") == "/swapfile" && (s.size or 0) == 32768) (c "nixos").swapDevices
+        && (c "nixos").services.fprintd.enable == true
+        && (c "nixos").services.logind.settings.Login.HandleLidSwitch == "ignore"
+        && (c "nixos").services.boot-intro.resolution == "2560x1600";
     }
   ] ++ lib.concatMap
     (e: [

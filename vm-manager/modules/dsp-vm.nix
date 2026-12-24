@@ -105,7 +105,8 @@
         # system partition, so OVMF fell through to PXE) there was nothing to
         # rebuild it from. `nix build .#dsp-vm-qcow` is that something.
         type = lib.types.either lib.types.path lib.types.str;
-        default = "/home/asher/vms/archibaldos-dsp.qcow2";
+        default = "/home/${lib.attrByPath [ "custom" "user" "name" ] "asher" config}/vms/archibaldos-dsp.qcow2";
+        defaultText = lib.literalExpression ''"/home/''${config.custom.user.name}/vms/archibaldos-dsp.qcow2"'';
         description = ''
           ArchibaldOS disk image. Assign the `dsp-vm-qcow` derivation to get a
           reproducible guest; a bare path is still accepted for a hand-managed

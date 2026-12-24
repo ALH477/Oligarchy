@@ -36,6 +36,7 @@
 
 let
   cfg = config.custom.gc;
+  userName = lib.attrByPath [ "custom" "user" "name" ] "asher" config;
 
   # ── The denylist that cannot be emptied ────────────────────────────────────
   # `deny` is builtinDeny ++ extraDeny. There is deliberately no option that
@@ -65,8 +66,8 @@ let
     # enforced by the collector rather than remembered: a root MAY contain
     # these (pointing at ~/Documents is reasonable), and the traversal prunes
     # them rather than descending and filtering afterwards.
-    "/home/asher/Documents/dsp"
-    "/home/asher/Documents/dsp-rust"
+    "/home/${userName}/Documents/dsp"
+    "/home/${userName}/Documents/dsp-rust"
   ];
 
   deny = builtinDeny ++ cfg.extraDeny;

@@ -86,6 +86,17 @@
         are tracked in the repository.
       '';
     };
+
+    custom.swap.fileSizeMiB = lib.mkOption {
+      type = lib.types.nullOr lib.types.ints.positive;
+      default = 32768;
+      description = ''
+        Size of the root /swapfile in MiB, or null to skip creating a root
+        swapfile (50% zram remains enabled). Legacy hosts keep 32768 MiB;
+        generic hosts default to null so small-disk installs do not run out
+        of space.
+      '';
+    };
   };
 
   config =
@@ -214,7 +225,7 @@
         # backgroundVideo = ./assets/<your-video>.mp4;
 
         # Visual tuning
-        resolution = "2560x1600"; # Match your Framework 16 display
+        resolution = lib.mkDefault config.custom.platform.bootIntroResolution;
         waveformOpacity = 0.7;
         fadeDuration = 2.0;
       };
@@ -364,16 +375,14 @@
       # comment at the top of this file. Both option types merge cleanly
       # across separate modules, so that entry just appends to this list on
       # machines where the override file is present.
-      swapDevices = [
-        {
-          device = "/swapfile";
-          size = 32768; # 32 GiB
-          priority = 10;
-          # Comment above said this was set; it was not. A swapfile whose
-          # backing fs is unmounted must not hang boot waiting for it.
-          options = [ "nofail" ];
-        }
-      ];
+      swapDevices = lib.optional (config.custom.swap.fileSizeMiB != null) {
+        device = "/swapfile";
+        size = config.custom.swap.fileSizeMiB; # 32 GiB by default
+        priority = 10;
+        # Comment above said this was set; it was not. A swapfile whose
+        # backing fs is unmounted must not hang boot waiting for it.
+        options = [ "nofail" ];
+      };
       #
       # ── zram: OOM cushion without the disk cost or the RT-audio penalty ──────
       # There was NO swap of any kind on this box (22 GiB RAM, swapDevices empty
@@ -690,10 +699,9 @@
 
         # GPU (amdgpu.*), CPU pstate (amd_pstate) and Framework USB quirks now come
         # from modules/platform.nix per custom.platform.{gpu,cpu,framework}.
-        kernelParams = [
-          "pcie_aspm=off"
-          "threadirqs" # threaded IRQs — lets rtkit prioritize audio IRQ handlers
-        ];
+        kernelParams =
+          lib.optional config.custom.platform.disablePcieAspm "pcie_aspm=off"
+          ++ lib.optional config.custom.platform.threadIrqs "threadirqs"; # threaded IRQs — lets rtkit prioritize audio IRQ handlers
         initrd.kernelModules = [ "thunderbolt" ];
 
         kernelModules = [
@@ -1466,7 +1474,7 @@
         udisks2.enable = true;
         gvfs.enable = true;
         fwupd.enable = true;
-        fprintd.enable = true;
+        fprintd.enable = lib.mkDefault config.custom.platform.fingerprint;
 
         printing = {
           enable = true;
@@ -1530,10 +1538,12 @@
 
           # USB hubs (device class 09)
           ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{bDeviceClass}=="09", ATTR{power/control}="on"
+        '' + lib.optionalString config.custom.platform.framework ''
 
           # Framework keyboard module + any Framework USB device (vendor 32ac)
           ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="32ac", ATTR{power/control}="on"
           ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="32ac", ATTR{power/autosuspend}="-1"
+        '' + ''
 
           # Thunderbolt devices are NOT auto-authorized on hot-plug. The rule
           # that used to sit here (ATTR{authorized}="1" on every thunderbolt
@@ -1545,9 +1555,9 @@
         '';
 
         logind.settings.Login = {
-          HandleLidSwitch = "ignore";
-          HandleLidSwitchExternalPower = "ignore";
-          HandleLidSwitchDocked = "ignore";
+          HandleLidSwitch = lib.mkDefault config.custom.platform.lidSwitchAction;
+          HandleLidSwitchExternalPower = lib.mkDefault config.custom.platform.lidSwitchAction;
+          HandleLidSwitchDocked = lib.mkDefault config.custom.platform.lidSwitchAction;
           HandlePowerKey = "poweroff";
           HandleSuspendKey = "suspend";
           IdleAction = "ignore";
@@ -1824,7 +1834,9 @@
         gvfs
         udiskie
         polkit_gnome
-        framework-tool
+      ]
+      ++ lib.optional config.custom.platform.framework framework-tool
+      ++ [
         blucontrol
 
         wl-clipboard

@@ -171,7 +171,8 @@ in
 
     sshAuthUser = mkOption {
       type = types.str;
-      default = "asher";
+      default = lib.attrByPath [ "custom" "user" "name" ] "asher" config;
+      defaultText = literalExpression "config.custom.user.name";
       description = "User whose authorized_keys receives the controller's public key.";
     };
   };

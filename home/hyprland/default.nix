@@ -72,13 +72,17 @@ let
     touch "$stamp"
   '';
 
-  # Determine monitor based on hardware features
-  # If hasBattery, assume laptop; otherwise desktop
-  # Override in your flake if you have a different setup
+  # Determine monitor based on hardware features.
+  # Non-Framework hosts fall back to auto-detected preferred mode rather than
+  # pinning the Framework 16 BOE panel EDID or DP-1.
+  platform = osConfig.custom.platform or { };
   currentMonitor =
-    if features.hasBattery or false
-    then monitors.laptop
-    else monitors.desktop;
+    if !(platform.framework or true) then
+      monitors.fallback
+    else if features.hasBattery or false then
+      monitors.laptop
+    else
+      monitors.desktop;
 
   # ── Keyboard (custom.locale.keyboard.*, declared in modules/locale.nix) ──
   # Read with `or` defaults at every hop, for the same reason the session
