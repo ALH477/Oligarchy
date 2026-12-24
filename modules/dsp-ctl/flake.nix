@@ -38,7 +38,9 @@
       }) // {
         nixosModules.dsp-ctl = { pkgs, ... }: {
           environment.systemPackages = [
-            self.packages.x86_64-linux.dsp-ctl
+            # Build for the host's own system: the aarch64-linux Asahi ISO cannot
+            # build an x86_64-linux derivation ("platform mismatch").
+            self.packages.${pkgs.stdenv.hostPlatform.system}.dsp-ctl
           ];
         };
       };
