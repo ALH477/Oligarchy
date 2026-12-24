@@ -588,9 +588,9 @@ The locale contract, catalogs and installer round-trip are specified in `docs/lo
 id: subflake-count
 kind: glob_count
 glob: modules/*/flake.nix
-equals: 21
+equals: 22
 -->
-Twenty-one directories under `modules/` carry their own `flake.nix`. Nineteen of them are `path:` inputs of the root flake; `ArchibaldOS` (the RT DSP guest OS) and `plymouth` (the boot splash) are standalone and are not inputs. `vm-manager` is the twentieth input and sits outside `modules/`. Adding or removing a sub-flake changes this count and the two enumerations above. (Bumped 20 → 21 by `6aec935` adding `modules/haven/`; the prose did not follow it.)
+Twenty-two directories under `modules/` carry their own `flake.nix`. Nineteen of them are `path:` inputs of the root flake; `ArchibaldOS` (the RT DSP guest OS), `plymouth` (the boot splash), and `backplane` (standalone Backplane flake, also wired into the root flake via `inputs.backplane`) are standalone and are not `path:` inputs. `vm-manager` is the twentieth input and sits outside `modules/`. Adding or removing a sub-flake changes this count and the two enumerations above.
 <!-- truth:end -->
 
 <!-- truth:claim

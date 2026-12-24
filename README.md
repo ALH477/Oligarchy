@@ -193,6 +193,18 @@ custom.demod = {
 };
 ```
 
+## Backplane — Agentic Hardware Development (`custom.backplane`)
+
+Oligarchy packages [Backplane](https://github.com/BackplaneWorks/Backplane) (`backplane`, `backplane-app`, `backplane-hub`, `backplane-step2glb`, desktop entry, and icons) as both a standalone package (`nix run .#backplane`, plus a standalone sub-flake in `modules/backplane/`) and an opt-in NixOS module (`custom.backplane.enable = false` by default):
+
+```nix
+custom.backplane = {
+  enable = true;
+  # withKicad = true;        # also install nixpkgs' KiCad
+  # hubService.enable = true; # run backplane-hub as a systemd user service
+};
+```
+
 ## DeMoD Branded Fortress
 
 The entire desktop is now a DeMoD war room:
