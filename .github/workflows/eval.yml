@@ -165,7 +165,7 @@ jobs:
         run: |
           set -euo pipefail
           rc=0
-          for host in nixos nixos-asher nixos-fw13 nixos-intel nixos-optimus nixos-generic builder; do
+          for host in nixos nixos-asher nixos-fw13 nixos-intel nixos-optimus nixos-generic nixos-asahi builder; do
             printf '\n=== %s ===\n' "$host"
             if drv=$(nix eval --raw --no-update-lock-file \
                        ".#nixosConfigurations.${host}.config.system.build.toplevel.drvPath"); then
@@ -253,6 +253,11 @@ jobs:
       # dsp-status.desktop gating, and DCF control-center script hygiene.
       - name: nix build .#demod-contract
         run: nix build --no-update-lock-file --print-build-logs .#demod-contract
+
+      # asahi-contract: Apple Silicon / Asahi Linux (aarch64-linux) host and
+      # ARM64 installer ISO evaluation contract (eval-only, runs on x86_64).
+      - name: nix build .#asahi-contract
+        run: nix build --no-update-lock-file --print-build-logs .#asahi-contract
 
   # Every file's copyright and licence must be declared, in its own SPDX header
   # or in REUSE.toml, with the licence text in LICENSES/. No Nix needed, so it

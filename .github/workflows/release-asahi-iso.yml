@@ -1,0 +1,133 @@
+# SPDX-FileCopyrightText: 2026 DeMoD LLC
+# SPDX-License-Identifier: BSD-3-Clause
+# ═══════════════════════════════════════════════════════════════════════════════
+# Native ARM64 (ubuntu-24.04-arm) builder for the Oligarchy Asahi Linux
+# (Apple Silicon / aarch64-linux) live installer ISO.
+#
+# Builds .#packages.aarch64-linux.iso natively on GitHub's ARM64 hosted runner,
+# computes SHA256SUMS-asahi.txt, splits the ISO into 1900 MiB chunks if it
+# exceeds GitHub Releases' 2 GiB single-asset limit, uploads a workflow
+# artifact, and optionally publishes the assets to a GitHub Release /
+# pre-release.
+# ═══════════════════════════════════════════════════════════════════════════════
+name: release-asahi-iso
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional GitHub release tag to upload assets to (e.g. v0.1.0-pre.20261223); leave empty to upload workflow artifact only"
+        required: false
+        default: ""
+        type: string
+      prerelease:
+        description: "Mark newly created release as a pre-release (ignored if release_tag already exists)"
+        required: false
+        default: true
+        type: boolean
+  push:
+    tags:
+      - "v*-asahi*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-asahi-iso-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-asahi-iso:
+    name: Build Asahi ARM64 ISO (ubuntu-24.04-arm)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free runner disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift || true
+          sudo apt-get clean || true
+          df -h
+
+      # Pinned to commit SHA matching .github/workflows/eval.yml (ef8a148 = v22).
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25
+
+      - name: Verify flake.lock is untouched
+        run: |
+          nix flake metadata --no-update-lock-file >/dev/null
+          git diff --exit-code -- flake.lock
+
+      - name: Build .#packages.aarch64-linux.iso
+        run: |
+          set -euo pipefail
+          nix build --no-update-lock-file --print-build-logs .#packages.aarch64-linux.iso -o result-asahi-iso
+          ls -lh result-asahi-iso/iso/
+          df -h
+
+      - name: Package ISO, checksums, and split if >= 2 GiB
+        run: |
+          set -euo pipefail
+          mkdir -p dist-asahi
+          iso_src="$(find result-asahi-iso/iso -maxdepth 1 -name '*.iso' | head -n 1)"
+          if [ -z "$iso_src" ]; then
+            echo "::error::No .iso file produced under result-asahi-iso/iso"
+            exit 1
+          fi
+
+          cp "$iso_src" dist-asahi/oligarchy-asahi-aarch64.iso
+          cd dist-asahi
+
+          iso_bytes=$(stat -c %s oligarchy-asahi-aarch64.iso)
+          echo "ISO size: $iso_bytes bytes"
+          sha256sum oligarchy-asahi-aarch64.iso > SHA256SUMS-asahi.txt
+
+          # GitHub Releases enforces a 2 GiB (2147483648 bytes) per-asset limit.
+          if [ "$iso_bytes" -ge 2097152000 ]; then
+            echo "ISO >= 2000 MiB; splitting into 1900 MiB chunks for GitHub Releases..."
+            split -b 1900M -d -a 2 oligarchy-asahi-aarch64.iso oligarchy-asahi-aarch64.iso.part.
+            sha256sum oligarchy-asahi-aarch64.iso.part.* >> SHA256SUMS-asahi.txt
+            rm -f oligarchy-asahi-aarch64.iso
+          fi
+
+          ls -lh
+          cat SHA256SUMS-asahi.txt
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oligarchy-asahi-aarch64-iso
+          path: dist-asahi/*
+          retention-days: 14
+
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          tag="$INPUT_TAG"
+          if [ -z "$tag" ] && [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            tag="${{ github.ref_name }}"
+          fi
+          if [ -z "$tag" ]; then
+            echo "No release_tag specified; skipping GitHub Release upload."
+            exit 0
+          fi
+
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            flags=()
+            if [ "$INPUT_PRERELEASE" = "true" ]; then
+              flags+=(--prerelease)
+            fi
+            gh release create "$tag" "${flags[@]}" \
+              --title "Oligarchy $tag (Apple Silicon / Asahi ARM64)" \
+              --notes "Native ARM64 Apple Silicon / Asahi Linux installer ISO built on `ubuntu-24.04-arm`. See `docs/asahi.md` for the two-step macOS stub + USB boot install guide."
+          fi
+
+          gh release upload "$tag" dist-asahi/* --clobber
+          echo "Uploaded Asahi ARM64 ISO assets to release $tag."

@@ -23,7 +23,7 @@ in
     services.pipewire = {
       enable = true;
       alsa.enable = true;
-      alsa.support32Bit = true;
+      alsa.support32Bit = pkgs.stdenv.hostPlatform.isx86_64;
       pulse.enable = true;
       jack.enable = true;
 
@@ -47,7 +47,7 @@ in
                 "bluez5.enable-sbc-xq" = true;
                 "bluez5.enable-msbc" = true;
                 "bluez5.enable-hw-volume" = true;
-                "bluez5.a2dp.ldac.quality" = "hq";  # Highest quality LDAC when available
+                "bluez5.a2dp.ldac.quality" = "hq"; # Highest quality LDAC when available
               };
             };
           })
@@ -93,7 +93,7 @@ in
           pipewire."92-low-latency" = {
             "context.properties" = {
               "default.clock.rate" = 48000;
-              "default.clock.quantum" = 1024;     # ~21 ms – good balance for gaming/streaming
+              "default.clock.quantum" = 1024; # ~21 ms – good balance for gaming/streaming
               "default.clock.min-quantum" = if cfg.lowLatency.proAudio then 64 else 256;
               "default.clock.max-quantum" = 4096;
             };
@@ -103,16 +103,16 @@ in
             "context.modules" = [{
               name = "libpipewire-module-protocol-pulse";
               args = {
-                "pulse.min.req"       = "${toString (if cfg.lowLatency.proAudio then 64 else 256)}/48000";
-                "pulse.default.req"   = "1024/48000";
-                "pulse.max.req"       = "4096/48000";
-                "pulse.min.quantum"   = "${toString (if cfg.lowLatency.proAudio then 64 else 256)}/48000";
-                "pulse.max.quantum"   = "4096/48000";
+                "pulse.min.req" = "${toString (if cfg.lowLatency.proAudio then 64 else 256)}/48000";
+                "pulse.default.req" = "1024/48000";
+                "pulse.max.req" = "4096/48000";
+                "pulse.min.quantum" = "${toString (if cfg.lowLatency.proAudio then 64 else 256)}/48000";
+                "pulse.max.quantum" = "4096/48000";
               };
             }];
             "stream.properties" = {
-              "node.latency"      = "1024/48000";
-              "resample.quality"  = 10;  # Higher quality resampling (default is ~4)
+              "node.latency" = "1024/48000";
+              "resample.quality" = 10; # Higher quality resampling (default is ~4)
             };
           };
         })
@@ -127,12 +127,12 @@ in
     # - Add tray applets only when not using Plasma (Plasma has its own built-in volume widget)
     # - Hyprland users typically use pavucontrol or Waybar modules
     environment.systemPackages = with pkgs; [
-      pavucontrol      # GUI mixer (works everywhere)
-      easyeffects      # RNNoise, EQ, compressor, etc.
-      qpwgraph         # PipeWire patchbay (already in your config)
-      helvum           # Alternative nice patchbay
+      pavucontrol # GUI mixer (works everywhere)
+      easyeffects # RNNoise, EQ, compressor, etc.
+      qpwgraph # PipeWire patchbay (already in your config)
+      helvum # Alternative nice patchbay
     ] ++ lib.optionals (!config.services.desktopManager.plasma6.enable) [
-      pasystray        # System tray volume icon for non-Plasma sessions
+      pasystray # System tray volume icon for non-Plasma sessions
     ];
   };
 }
