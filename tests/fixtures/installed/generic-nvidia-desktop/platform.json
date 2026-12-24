@@ -1,0 +1,15 @@
+{
+  "battery": false,
+  "cpu": "amd",
+  "dgpuPciId": null,
+  "formFactor": "desktop",
+  "framework": false,
+  "frameworkModel": null,
+  "gpu": "nvidia",
+  "hasDgpu": true,
+  "igpuVendor": null,
+  "prime": null,
+  "rocmGfxOverride": null,
+  "schema": 1,
+  "touchpad": false
+}

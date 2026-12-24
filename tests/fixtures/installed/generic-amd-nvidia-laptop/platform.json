@@ -1,0 +1,18 @@
+{
+  "battery": true,
+  "cpu": "amd",
+  "dgpuPciId": null,
+  "formFactor": "laptop",
+  "framework": false,
+  "frameworkModel": null,
+  "gpu": "amd-nvidia",
+  "hasDgpu": true,
+  "igpuVendor": "amd",
+  "prime": {
+    "igpuBusId": "PCI:197:0:0",
+    "nvidiaBusId": "PCI:1:0:0"
+  },
+  "rocmGfxOverride": null,
+  "schema": 1,
+  "touchpad": true
+}

@@ -697,70 +697,8 @@
       # install. Read-only aside from the opt-in `fwupdmgr update` step; never
       # runs automatically. See README.md's "Pick Your War Machine" section.
       oligarchyHwDetect = pkgs.writeShellScriptBin "oligarchy-hw-detect" ''
-        set -euo pipefail
-
-        echo "== Oligarchy hardware + firmware check =="
-        echo
-
-        product=$(cat /sys/class/dmi/id/product_name 2>/dev/null || echo unknown)
-        vendor=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || echo unknown)
-        echo "DMI vendor/product: $vendor / $product"
-
-        case "$product" in
-          *"Laptop 13"*) target="nixos-fw13 (Framework 13 AMD)" ;;
-          *"Laptop 16"*) target="nixos (Framework 16 AMD)" ;;
-          *) target="nixos-intel or nixos-optimus (non-Framework — nixos-optimus if you have Intel+Nvidia, nixos-intel otherwise)" ;;
-        esac
-        echo "Suggested flake target: $target"
-        echo
-        echo "To install:"
-        echo "  - Graphical: run the installer and pick this target on its Target page."
-        echo "    It installs Oligarchy itself, with your language, keyboard and time zone."
-        echo "  - From a TTY: partition + mount your disks under /mnt, then"
-        echo "      sudo oligarchy-install --profile <target> --user <name> --hostname <host>"
-        echo "  Either way /etc/nixos on the new system is this flake. Rebuild it with"
-        echo "      sudo nixos-rebuild switch --flake /etc/nixos#installed"
-        echo
-
-        # The locale warning goes in front of the user HERE, on the ISO.
-        # The installer now writes the locale into custom.locale.* itself
-        # (installer/installed.nix); the adopt path remains for a machine
-        # installed some other way -- plain NixOS from this ISO, or another
-        # distribution's installer -- whose /etc/locale.conf, vconsole.conf and
-        # localtime adopting this flake would throw away. `oligarchy-adopt`
-        # reads exactly those files back.
-        echo "== Locale (what this install is about to set) =="
-        if command -v localectl >/dev/null 2>&1; then
-          localectl status 2>/dev/null | sed 's/^/  /' || echo "  localectl produced nothing."
-        else
-          echo "  localectl not present on this image."
-        fi
-        echo "  The installer carries this into the new system by itself. Installed"
-        echo "  plain NixOS instead, or another way? After installing: clone the"
-        echo "  flake, run 'oligarchy-adopt', review the"
-        echo "  ~/.config/oligarchy/local.nix it writes, then:"
-        echo "    sudo nixos-rebuild switch --flake .#nixos --impure"
-        echo "  --impure is REQUIRED. Without it that file is silently ignored and"
-        echo "  your locale reverts to America/Los_Angeles with a successful build."
-        echo
-
-        if command -v fwupdmgr >/dev/null 2>&1; then
-          echo "== Firmware (BIOS/EC) check via fwupd/LVFS =="
-          fwupdmgr get-devices || true
-          echo
-          if fwupdmgr get-updates 2>/dev/null; then
-            echo
-            read -r -p "Apply pending firmware updates now, before installing? [y/N] " ans
-            case "$ans" in
-              y|Y) fwupdmgr update ;;
-              *) echo "Skipping — run 'fwupdmgr update' later from the installed system." ;;
-            esac
-          else
-            echo "No pending updates, or fwupd couldn't reach LVFS (offline install?)."
-          fi
-        else
-          echo "fwupdmgr not present on this image."
-        fi
+        export PATH="${pkgs.pciutils}/bin:$PATH"
+        exec ${pkgs.python3}/bin/python3 ${./installer/hw-detect.py} "$@"
       '';
 
       # Locale adoption tool (stage 2 of docs/localization-roadmap.md): reads
@@ -1034,11 +972,11 @@
               custom.platform = {
                 # mkDefault on gpu — see the nixos host above.
                 gpu = nixpkgs.lib.mkDefault "auto";
-                framework = false;
-                frameworkModel = null;
+                framework = nixpkgs.lib.mkDefault false;
+                frameworkModel = nixpkgs.lib.mkDefault null;
                 hasDgpu = nixpkgs.lib.mkDefault false;
-                dgpuPciId = null;
-                rocmGfxOverride = null;
+                dgpuPciId = nixpkgs.lib.mkDefault null;
+                rocmGfxOverride = nixpkgs.lib.mkDefault null;
                 bootIntroResolution = nixpkgs.lib.mkDefault "1920x1080";
                 disablePcieAspm = nixpkgs.lib.mkDefault false;
                 threadIrqs = nixpkgs.lib.mkDefault false;
@@ -1066,10 +1004,14 @@
           profile = install.profile or (throw "${toString dir}/install.json names no target");
           target = installTargets.${profile} or (throw
             "install.json asks for target '${profile}'; this tree has: ${lib.concatStringsSep ", " (builtins.attrNames installTargets)}");
+          platformPath = dir + "/platform.json";
+          hasPlatform = builtins.pathExists platformPath;
+          platform = if hasPlatform then builtins.fromJSON (builtins.readFile platformPath) else null;
         in
         mkHost (target.board
           ++ [ (dir + "/hardware-configuration.nix") (import ./installer/installed.nix { inherit install; }) ]
           ++ target.modules
+          ++ lib.optional hasPlatform (import ./installer/platform.nix { inherit platform profile; })
           ++ lib.optional (builtins.pathExists (dir + "/local.nix")) (dir + "/local.nix"));
 
       # What the installer's target page offers, in this order, and the CLI
@@ -1077,7 +1019,7 @@
       # no desktop). installer/ is vendored from ArchibaldOS; see its README.
       installerProfiles = map
         (id: { inherit id; inherit (installTargets.${id}) name description; })
-        [ "nixos" "nixos-fw13" "nixos-intel" "nixos-optimus" ];
+        [ "nixos" "nixos-fw13" "nixos-intel" "nixos-optimus" "nixos-generic" ];
       oligarchyInstall = pkgs.callPackage ./installer/cli.nix {
         distro = "Oligarchy";
         source = self;
@@ -1968,6 +1910,7 @@
         installer-unit = import ./tests/installer/unit.nix {
           inherit pkgs;
           cli = oligarchyInstall;
+          hwDetect = oligarchyHwDetect;
           extensions = pkgs.callPackage ./installer/calamares/extensions.nix {
             distro = "Oligarchy";
             source = self;

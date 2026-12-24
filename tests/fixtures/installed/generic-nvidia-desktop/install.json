@@ -1,0 +1,30 @@
+{
+  "boot": {
+    "btrfsRoot": false,
+    "device": null,
+    "firmware": "efi",
+    "grubCryptodisk": false
+  },
+  "distro": "Oligarchy",
+  "hostname": "workstation",
+  "keyboard": {
+    "consoleKeyMap": "us",
+    "layout": "us",
+    "variant": ""
+  },
+  "locale": {
+    "LANG": "en_US.UTF-8"
+  },
+  "luks": {
+    "keyFile": [],
+    "swap": []
+  },
+  "profile": "nixos-generic",
+  "schema": 1,
+  "timeZone": "UTC",
+  "user": {
+    "autologin": false,
+    "fullName": "Alex Example",
+    "name": "alex"
+  }
+}
