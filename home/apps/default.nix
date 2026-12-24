@@ -106,7 +106,15 @@ in
       # — the ancient x11-ssh-askpass box is exactly that fallback. Declarative
       # here so a fresh profile keeps working instead of silently losing the
       # helper the way a ~/.gitconfig-only `gh auth setup-git` does.
-      credential."https://github.com".helper = "${config.programs.gh.package}/bin/gh auth git-credential";
+      # Only when programs.gh is OFF (below). When it is on, home-manager's gh
+      # module already sets this helper itself -- as the list
+      # [ "" "gh auth git-credential" ] (gitCredentialHelper, default on) --
+      # and a string definition beside that list is a type error. That went
+      # unseen on nixos-asher, the one evaluated host with enableDev, while
+      # its two assertion failures aborted eval first.
+      credential."https://github.com".helper =
+        lib.mkIf (!(features.enableDev or false))
+          "${config.programs.gh.package}/bin/gh auth git-credential";
     };
   };
 
