@@ -10,7 +10,8 @@ let
   # Same transform as configuration.nix's programs.steam extraEnv, so the two
   # opt-in routes cannot disagree about which device they mean.
   platform = osConfig.custom.platform or { };
-  hasDgpu = (platform.gpu or "amd") == "amd" && (platform.hasDgpu or false);
+  hasDgpu = (platform.gpu or "amd") == "amd" && (platform.hasDgpu or false)
+    && (platform.dgpuPciId or "0000:03:00.0") != null;
   dgpuPrime = "pci-" + lib.replaceStrings [ ":" "." ] [ "_" "_" ]
     (platform.dgpuPciId or "0000:03:00.0");
 
@@ -795,10 +796,12 @@ in
   # ══════════════════════════════════════════════════════════════════════
   home.file.".local/bin/xbox-binds" = lib.mkIf (features.enableGaming or false) {
     executable = true;
-    source = pkgs.writers.writePython3Bin "xbox-binds" {
-      libraries = [ pkgs.python3Packages.evdev ];
-      doCheck = false;
-    } (builtins.readFile ./xbox-binds.py);
+    source = pkgs.writers.writePython3Bin "xbox-binds"
+      {
+        libraries = [ pkgs.python3Packages.evdev ];
+        doCheck = false;
+      }
+      (builtins.readFile ./xbox-binds.py);
   };
 
   systemd.user.services.repo-update-check = {

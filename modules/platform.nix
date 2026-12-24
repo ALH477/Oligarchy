@@ -18,7 +18,16 @@ in
 {
   options.custom.platform = {
     gpu = mkOption {
-      type = types.enum [ "amd" "intel" "nvidia-optimus" ];
+      type = types.enum [
+        "amd"
+        "intel"
+        "nvidia-optimus"
+        # Generic-hardware modes (PR 1 of the portability series). Nothing
+        # selects these by default; the three modes above are unchanged.
+        "nvidia" # desktop Nvidia driving the display
+        "amd-nvidia" # AMD iGPU/CPU + Nvidia dGPU, PRIME render offload
+        "auto" # unknown/unsupported GPU: modesetting only, no vendor stack
+      ];
       default = "amd";
       description = "Primary GPU stack to configure.";
     };
@@ -72,15 +81,30 @@ in
     };
 
     dgpuPciId = mkOption {
-      type = types.str;
+      type = types.nullOr types.str;
       default = "0000:03:00.0"; # Navi 33 / RX 7700S dGPU expansion module
-      description = "PCI bus id of the discrete AMD GPU (from `lspci`).";
+      description = ''
+        PCI bus id of the discrete AMD GPU (from `lspci`). null means no
+        discrete GPU id is known (generic hardware); the DRI_PRIME opt-in
+        routes (Steam extraEnv, dgpu-run) then skip dGPU routing.
+      '';
     };
 
     igpuPciId = mkOption {
-      type = types.str;
+      type = types.nullOr types.str;
       default = "0000:c5:00.0"; # Phoenix1 780M, drives eDP
-      description = "PCI bus id of the integrated AMD GPU (from `lspci`).";
+      description = "PCI bus id of the integrated AMD GPU (from `lspci`). null when unknown.";
+    };
+
+    rocmGfxOverride = mkOption {
+      type = types.nullOr types.str;
+      default = "11.0.2"; # RDNA3 (Framework 16: 780M / RX 7700S)
+      description = ''
+        HSA_OVERRIDE_GFX_VERSION passed to the ROCm AI stack on gpu = "amd"
+        hosts. The default keeps the Framework 16's RDNA3 override. Set null
+        to let ROCm detect the GFX version itself (other AMD generations).
+        Ignored on non-amd GPU modes.
+      '';
     };
 
     framework = mkOption {
@@ -130,6 +154,34 @@ in
         default = "";
         description = "Nvidia dGPU PCI bus id for PRIME, e.g. \"PCI:1:0:0\".";
       };
+      amdgpuBusId = mkOption {
+        type = types.str;
+        default = "";
+        description = "AMD iGPU PCI bus id for PRIME offload on gpu = \"amd-nvidia\" hosts, e.g. \"PCI:5:0:0\".";
+      };
+      igpuVendor = mkOption {
+        type = types.nullOr (types.enum [ "intel" "amd" ]);
+        default = if cfg.gpu == "nvidia-optimus" then "intel" else null;
+        description = "Vendor of the integrated GPU paired with an Nvidia dGPU, when there is one.";
+      };
+    };
+
+    formFactor = mkOption {
+      type = types.nullOr (types.enum [ "laptop" "desktop" ]);
+      default = null;
+      description = "Chassis form factor, laptop or desktop. null means unspecified (legacy hosts).";
+    };
+
+    battery = mkOption {
+      type = types.nullOr types.bool;
+      default = null;
+      description = "Whether the machine has a system battery. null means unspecified (consumers keep their legacy behaviour).";
+    };
+
+    touchpad = mkOption {
+      type = types.nullOr types.bool;
+      default = null;
+      description = "Whether the machine has a touchpad. null means unspecified (consumers keep their legacy behaviour).";
     };
   };
 
@@ -142,6 +194,14 @@ in
           message = ''
             custom.platform.gpu = "nvidia-optimus" requires both
             custom.platform.nvidia.intelBusId and .nvidiaBusId to be set.
+            Find them with: lspci | grep -E 'VGA|3D|Display'  (convert "01:00.0" -> "PCI:1:0:0").
+          '';
+        }
+        {
+          assertion = cfg.gpu != "amd-nvidia" || (cfg.nvidia.amdgpuBusId != "" && cfg.nvidia.nvidiaBusId != "");
+          message = ''
+            custom.platform.gpu = "amd-nvidia" requires both
+            custom.platform.nvidia.amdgpuBusId and .nvidiaBusId to be set.
             Find them with: lspci | grep -E 'VGA|3D|Display'  (convert "01:00.0" -> "PCI:1:0:0").
           '';
         }
@@ -172,7 +232,12 @@ in
         rocmPackages.clr.icd
       ];
       services.ollamaAgentic.acceleration = mkDefault "rocm";
-      services.ollamaAgentic.advanced.rocm.gfxVersionOverride = mkDefault "11.0.2"; # RDNA3
+    })
+
+    # Split out so rocmGfxOverride = null leaves the option unset (ROCm
+    # auto-detects). With the default "11.0.2" this is the original definition.
+    (mkIf (cfg.gpu == "amd" && cfg.rocmGfxOverride != null) {
+      services.ollamaAgentic.advanced.rocm.gfxVersionOverride = mkDefault cfg.rocmGfxOverride;
     })
 
     # ── GPU: pure Intel ──────────────────────────────────────────────────────
@@ -207,6 +272,56 @@ in
       # CUDA for the local AI stack (ollama cuda image + container runtime)
       hardware.nvidia-container-toolkit.enable = true;
       services.ollamaAgentic.acceleration = mkDefault "cuda";
+    })
+
+    # ── GPU: desktop Nvidia (Nvidia drives the display) ──────────────────────
+    (mkIf (cfg.gpu == "nvidia") {
+      services.xserver.videoDrivers = [ "nvidia" ];
+
+      hardware.nvidia = {
+        modesetting.enable = true;
+        open = mkDefault cfg.nvidia.open;
+        nvidiaSettings = true;
+        powerManagement.enable = true;
+        powerManagement.finegrained = false; # no iGPU to hand off to
+        package = config.boot.kernelPackages.nvidiaPackages.stable;
+      };
+
+      hardware.nvidia-container-toolkit.enable = true;
+      services.ollamaAgentic.acceleration = mkDefault "cuda";
+    })
+
+    # ── GPU: AMD iGPU + Nvidia dGPU (PRIME render offload) ───────────────────
+    # Unlike Optimus, no nixos-hardware nvidia module is assumed here, so this
+    # branch sets videoDrivers and prime.offload itself.
+    (mkIf (cfg.gpu == "amd-nvidia") {
+      services.xserver.videoDrivers = [ "amdgpu" "nvidia" ];
+
+      hardware.nvidia = {
+        modesetting.enable = true;
+        open = mkDefault cfg.nvidia.open;
+        nvidiaSettings = true;
+        powerManagement.enable = true;
+        prime = {
+          offload = {
+            enable = true;
+            enableOffloadCmd = true;
+          };
+          amdgpuBusId = cfg.nvidia.amdgpuBusId;
+          nvidiaBusId = cfg.nvidia.nvidiaBusId;
+        };
+        package = config.boot.kernelPackages.nvidiaPackages.stable;
+      };
+
+      hardware.nvidia-container-toolkit.enable = true;
+      services.ollamaAgentic.acceleration = mkDefault "cuda";
+    })
+
+    # ── GPU: auto (generic fallback) ─────────────────────────────────────────
+    # Modesetting/Mesa only; no vendor kernel params or AI acceleration.
+    (mkIf (cfg.gpu == "auto") {
+      hardware.graphics.enable = true;
+      services.ollamaAgentic.acceleration = mkDefault null; # CPU inference
     })
 
     # ── CPU: AMD ─────────────────────────────────────────────────────────────
