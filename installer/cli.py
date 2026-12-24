@@ -14,7 +14,8 @@ manual's way), then:
       --timezone Europe/Berlin --locale en_US.UTF-8 --keyboard us
 
 It copies the distribution's flake to <root>/etc/nixos, writes
-hosts/installed/{hardware-configuration.nix,install.json}, runs
+hosts/installed/{hardware-configuration.nix,install.json}, runs the
+distribution's prepareHook if its configuration sets one, runs
 `nixos-install --flake <root>/etc/nixos#installed`, then asks for the new
 user's password inside the new system (nixos-enter + passwd). Root gets no
 password. --dry-run prints install.json and the nixos-install command and

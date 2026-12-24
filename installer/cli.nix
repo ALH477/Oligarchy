@@ -14,11 +14,12 @@
 , defaultProfile
 , flakeAttr ? "installed"
 , hostDir ? "hosts/installed"
+, prepareHook ? null     # optional [ command arg ... ]; see calamares/distroinstall/main.py
 }:
 
 let
   name = "${lib.toLower distro}-install";
-  conf = builtins.toJSON {
+  conf = builtins.toJSON ({
     inherit distro flakeAttr hostDir defaultProfile;
     source = "${source}";
     profileKey = "packagechooser_profile";
@@ -26,7 +27,9 @@ let
     profiles = map (p: p.id) profiles;
     # "plain" is not offered here: the CLI exists to install the distribution.
     upstreamJob = "${calamares-nixos-extensions}/lib/calamares/modules/nixos/main.py";
-  };
+  } // lib.optionalAttrs (prepareHook != null) {
+    inherit prepareHook;
+  });
 in
 runCommand name { nativeBuildInputs = [ makeWrapper ]; inherit conf; passAsFile = [ "conf" ]; meta.mainProgram = name; } ''
   mkdir -p $out/libexec/${name}/calamares/distroinstall $out/bin

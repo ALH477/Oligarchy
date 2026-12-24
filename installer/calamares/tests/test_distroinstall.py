@@ -185,9 +185,9 @@ class Run(unittest.TestCase):
         os.environ.pop("FAKE_INSTALL_RC", None)
         self.tmp.cleanup()
 
-    def run_job(self, gs):
+    def run_job(self, gs, **conf):
         g = dict(gs, rootMountPoint=self.root)
-        job = load_job(g, dict(CONF, source=self.source, upstreamJob=UPSTREAM), self.log)
+        job = load_job(g, dict(CONF, source=self.source, upstreamJob=UPSTREAM, **conf), self.log)
         return job, job.run()
 
     def calls_text(self):
@@ -273,6 +273,120 @@ class Run(unittest.TestCase):
         _, result = self.run_job(EFI_GS)
         self.assertIsInstance(result, tuple)
         self.assertIn("nixos-install", result[0])
+
+
+@unittest.skipUnless(UPSTREAM and os.path.exists(UPSTREAM), "set UPSTREAM_JOB")
+class PrepareHook(unittest.TestCase):
+    setUp = Run.setUp
+    tearDown = Run.tearDown
+    run_job = Run.run_job
+    calls_text = Run.calls_text
+
+    """prepareHook: optional, after hosts/installed/ is written, before nixos-install."""
+
+    def hosts(self):
+        return os.path.join(self.root, "etc/nixos/hosts/installed")
+
+    def hook(self, name, body):
+        path = os.path.join(self.tmp.name, name)
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\n" + body + "\n")
+        os.chmod(path, 0o755)
+        return path
+
+    def recording_hook(self):
+        # Records its arguments, the environment it got, and whether
+        # hosts/installed/ was already complete and nixos-install not yet run.
+        seen = os.path.join(self.tmp.name, "hook-seen")
+        self.seen = seen
+        h = self.hosts()
+        return self.hook("prepare-hook", "\n".join([
+            'echo "args: $*" >> ' + seen,
+            'echo "env: $DISTROINSTALL_HOST_DIR $DISTROINSTALL_ROOT" >> ' + seen,
+            'test -f ' + os.path.join(h, "install.json") + ' && echo install.json present >> ' + seen,
+            'test -f ' + os.path.join(h, "hardware-configuration.nix")
+            + ' && echo hardware-configuration.nix present >> ' + seen,
+            'grep -q nixos-install ' + self.calls + ' 2>/dev/null && echo nixos-install already ran >> ' + seen,
+            'echo prepare-hook >> ' + self.calls,
+            'echo hook-wrote > "$DISTROINSTALL_HOST_DIR/hook-output"',
+        ]))
+
+    def seen_text(self):
+        with open(self.seen) as f:
+            return f.read()
+
+    def test_hook_omitted_runs_nothing_extra(self):
+        for conf in ({}, {"prepareHook": None}, {"prepareHook": []}):
+            with self.subTest(conf=conf):
+                if os.path.exists(self.calls):
+                    os.remove(self.calls)
+                _, result = self.run_job(EFI_GS, **conf)
+                self.assertIsNone(result, result)
+                calls = [c.split()[0] for c in self.calls_text().splitlines()]
+                self.assertEqual(calls, ["nixos-generate-config", "nixos-install"], calls)
+                self.assertEqual(sorted(os.listdir(self.hosts())),
+                                 ["hardware-configuration.nix", "install.json"])
+
+    def test_hook_runs_after_hosts_installed_is_written_and_before_nixos_install(self):
+        hook = self.recording_hook()
+        _, result = self.run_job(EFI_GS, prepareHook=[hook, "{installedDir}", "--flag"])
+        self.assertIsNone(result, result)
+        seen = self.seen_text()
+        self.assertIn("args: {} --flag".format(self.hosts()), seen)
+        self.assertIn("env: {} {}".format(self.hosts(), self.root), seen)
+        self.assertIn("install.json present", seen)
+        self.assertIn("hardware-configuration.nix present", seen)
+        self.assertNotIn("nixos-install already ran", seen)
+        self.assertTrue(os.path.exists(os.path.join(self.hosts(), "hook-output")))
+        calls = self.calls_text().splitlines()
+        order = [c.split()[0] for c in calls]
+        self.assertEqual(order, ["nixos-generate-config", "prepare-hook", "nixos-install"], calls)
+
+    def test_hook_reads_the_host_dir_from_the_environment(self):
+        hook = self.hook("env-hook", 'echo env-hook >> ' + self.calls
+                         + '\necho from-env > "$DISTROINSTALL_HOST_DIR/env-output"')
+        _, result = self.run_job(EFI_GS, prepareHook=[hook])
+        self.assertIsNone(result, result)
+        with open(os.path.join(self.hosts(), "env-output")) as f:
+            self.assertEqual(f.read(), "from-env\n")
+
+    def test_failed_hook_aborts_before_nixos_install(self):
+        hook = self.hook("failing-hook", 'echo "probe failed: no GPU" >&2\nexit 3')
+        _, result = self.run_job(EFI_GS, prepareHook=[hook, "{installedDir}"])
+        self.assertIsInstance(result, tuple)
+        self.assertIn("prepare hook failed", result[0])
+        self.assertIn("TestOS", result[0])
+        self.assertIn(hook, result[1])
+        self.assertIn("status 3", result[1])
+        self.assertIn("probe failed: no GPU", result[1])
+        self.assertNotIn("nixos-install", self.calls_text())
+        # What was written stays, for inspection.
+        self.assertTrue(os.path.exists(os.path.join(self.hosts(), "install.json")))
+        self.assertTrue(any(kind == "error" for kind, _ in self.log))
+
+    def test_hook_that_cannot_be_started_aborts_before_nixos_install(self):
+        missing = os.path.join(self.tmp.name, "no-such-hook")
+        _, result = self.run_job(EFI_GS, prepareHook=[missing])
+        self.assertIsInstance(result, tuple)
+        self.assertIn("prepare hook failed", result[0])
+        self.assertIn(missing, result[1])
+        self.assertNotIn("nixos-install", self.calls_text())
+
+    def test_hook_given_as_a_shell_string_is_refused(self):
+        marker = os.path.join(self.tmp.name, "string-hook-ran")
+        _, result = self.run_job(EFI_GS, prepareHook="touch " + marker)
+        self.assertIsInstance(result, tuple)
+        self.assertIn("Invalid prepare hook", result[0])
+        self.assertFalse(os.path.exists(marker))
+        self.assertNotIn("nixos-install", self.calls_text())
+
+    def test_plain_profile_never_runs_the_hook(self):
+        hook = self.hook("plain-hook", 'echo prepare-hook >> ' + self.calls)
+        g = dict(EFI_GS, packagechooser_profile="plain", rootMountPoint=self.root)
+        job = load_job(g, dict(CONF, source=self.source, upstreamJob=UPSTREAM, prepareHook=[hook]), self.log)
+        job.upstream().run = lambda: None
+        self.assertIsNone(job.run())
+        self.assertEqual(self.calls_text(), "")
 
 
 if __name__ == "__main__":

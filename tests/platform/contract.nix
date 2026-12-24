@@ -17,6 +17,24 @@ let
 
   generic = p "nixos-generic";
 
+  # The Calamares extensions the live ISO ships, and the job configuration
+  # they carry (distroinstall.conf is JSON, which is YAML).
+  isoExtensions = lib.findFirst
+    (pkg: lib.hasPrefix "calamares-oligarchy-extensions" (pkg.name or ""))
+    null
+    iso.environment.systemPackages;
+  isoJobConf =
+    if isoExtensions == null then { }
+    else
+      builtins.fromJSON (builtins.unsafeDiscardStringContext
+        (builtins.readFile "${isoExtensions}/etc/calamares/modules/distroinstall.conf"));
+  # oligarchy-hw-detect as the ISO ships it, so the hook's store path is
+  # compared with the ISO's own copy rather than a path spelled out here.
+  isoHwDetect = lib.findFirst
+    (pkg: (pkg.name or "") == "oligarchy-hw-detect")
+    null
+    iso.environment.systemPackages;
+
   # nixosModules.default as a foreign flake would import it: no specialArgs,
   # only a root filesystem and a boot loader stub.
   downstream = nixpkgs.lib.nixosSystem {
@@ -200,6 +218,17 @@ let
       name = "nixos-intel and nixos-optimus initrds can boot SATA drives (ahci)";
       ok = lib.elem "ahci" (c "nixos-intel").boot.initrd.availableKernelModules
         && lib.elem "ahci" (c "nixos-optimus").boot.initrd.availableKernelModules;
+    }
+
+    # ── the ISO's graphical installer runs the platform-detect hook ──────
+    {
+      name = "iso: distroinstall.conf runs oligarchy-hw-detect --write-platform {installedDir}/platform.json as prepareHook";
+      ok = isoExtensions != null
+        && (isoJobConf.prepareHook or null) == [
+        "${isoHwDetect}/bin/oligarchy-hw-detect"
+        "--write-platform"
+        "{installedDir}/platform.json"
+      ];
     }
 
     # ── nixosModules.default works for a downstream flake ─────────────────

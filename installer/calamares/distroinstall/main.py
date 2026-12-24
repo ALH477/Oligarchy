@@ -16,7 +16,11 @@ not what lands on the disk. This job replaces it in the exec sequence:
      the same revision the user booted) is copied to <root>/etc/nixos, the
      hardware scan goes to hosts/installed/hardware-configuration.nix, the
      user's choices go to hosts/installed/install.json, and
-     `nixos-install --flake <root>/etc/nixos#installed` installs it.
+     `nixos-install --flake <root>/etc/nixos#installed` installs it;
+  4. optionally, a distribution's prepare hook runs between writing
+     hosts/installed/ and nixos-install (see prepareHook below), so the
+     distribution can add its own files to hosts/installed/ before the
+     installed system is evaluated.
 
 The JSON is data, not Nix. The distribution maps it to its own options in Nix
 (ArchibaldOS `installer/installed.nix`, Oligarchy `installer/installed.nix`),
@@ -26,7 +30,19 @@ unit tests can drive it without Calamares.
 
 Configuration (distroinstall.conf, YAML):
   distro, source, flakeAttr, hostDir, profileKey, defaultProfile,
-  plainProfile, profiles (list of ids), upstreamJob (optional path).
+  plainProfile, profiles (list of ids), upstreamJob (optional path),
+  prepareHook (optional list of strings).
+
+prepareHook is a command as an argument list, never a shell string: it is
+run with subprocess (no shell), after hosts/installed/ exists and
+hardware-configuration.nix and install.json are written, and before
+nixos-install. In each argument "{installedDir}" is replaced by the
+absolute path of <root>/etc/nixos/<hostDir>, and that path is also in the
+environment as DISTROINSTALL_HOST_DIR (DISTROINSTALL_ROOT is the target's
+root mount point). The first element should be an absolute path. A
+non-zero exit, or a hook that cannot be started, fails the install before
+nixos-install runs. Omitted, null or empty: nothing runs and the install is
+exactly what it was.
 """
 import gettext
 import importlib.util
@@ -178,6 +194,41 @@ def collect(gs, profile):
 
 
 # --------------------------------------------------------------------------
+# prepareHook: the distribution's own step between hosts/installed/ and
+# nixos-install. Returns None, or an error tuple.
+# --------------------------------------------------------------------------
+HOST_DIR_PLACEHOLDER = "{installedDir}"
+
+
+def run_prepare_hook(conf, root_mount_point, host_dir):
+    hook = conf.get("prepareHook")
+    if not hook:
+        return None
+    if not isinstance(hook, (list, tuple)) or not all(isinstance(a, str) for a in hook):
+        return (_("Invalid prepare hook"),
+                _("prepareHook must be a list of strings (a command and its arguments)."))
+    argv = [a.replace(HOST_DIR_PLACEHOLDER, host_dir) for a in hook]
+    env = dict(os.environ)
+    env["DISTROINSTALL_HOST_DIR"] = host_dir
+    env["DISTROINSTALL_ROOT"] = root_mount_point
+    libcalamares.utils.debug("prepareHook: {}".format(argv))
+    try:
+        proc = subprocess.run(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    except OSError as e:
+        libcalamares.utils.error("prepareHook: {}".format(e))
+        return (_("The {} prepare hook failed").format(_distro()), "{}: {}".format(argv[0], e))
+    out = proc.stdout.decode("utf8", "replace") if proc.stdout else ""
+    for line in out.splitlines():
+        libcalamares.utils.debug("prepareHook: {}".format(line))
+    if proc.returncode != 0:
+        libcalamares.utils.error("prepareHook exited {}:\n{}".format(proc.returncode, out))
+        return (_("The {} prepare hook failed").format(_distro()),
+                _("{} exited with status {}.").format(argv[0], proc.returncode)
+                + ("\n" + out[-4000:] if out.strip() else ""))
+    return None
+
+
+# --------------------------------------------------------------------------
 # run(): the job.
 # --------------------------------------------------------------------------
 def _host(cmd, stdin=None):
@@ -264,6 +315,13 @@ def run():
         hw = fix(hw, partitions)
     _write(os.path.join(host_dir, "hardware-configuration.nix"), hw)
     _write(os.path.join(host_dir, "install.json"), json.dumps(data, indent=2, sort_keys=True) + "\n")
+
+    if conf.get("prepareHook"):
+        status = _("Preparing the installed {} configuration").format(_distro())
+        libcalamares.job.setprogress(0.06)
+        error = run_prepare_hook(conf, root_mount_point, host_dir)
+        if error is not None:
+            return error
 
     status = _("Installing {}").format(_distro())
     libcalamares.job.setprogress(INSTALL_PROGRESS_START)
