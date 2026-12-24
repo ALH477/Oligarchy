@@ -3058,15 +3058,36 @@
             fast = inputs.exsecutor.lib.buildExsecutorCProgram (inputs.exsecutor.lib.somniumCArgs // {
               cflags = [ "-march=x86-64-v3" "-mtune=znver4" ];
             });
-            command = pkgs.callPackage ./modules/screensaver/script.nix { somnium = fast; };
+            vexillumRef = import ./modules/screensaver/vexillum.nix {
+              inherit pkgs;
+              exsecutor = inputs.exsecutor;
+              backend = "reference";
+            };
+            vexillumFast = import ./modules/screensaver/vexillum.nix {
+              inherit pkgs;
+              exsecutor = inputs.exsecutor;
+              backend = "c";
+              cflags = [ "-march=x86-64-v3" "-mtune=znver4" ];
+            };
+            command = pkgs.callPackage ./modules/screensaver/script.nix {
+              somnium = fast;
+              vexillum = vexillumFast;
+            };
             cycling = pkgs.callPackage ./modules/screensaver/script.nix {
               somnium = fast;
+              vexillum = vexillumFast;
               somnia = [ "pluvia" "abyssus" "vita" ];
               period = 1;
             };
             logo = pkgs.callPackage ./modules/screensaver/script.nix {
               somnium = fast;
+              vexillum = vexillumFast;
               somnia = [ "signum" "plasma" ];
+            };
+            vexillumOnly = pkgs.callPackage ./modules/screensaver/script.nix {
+              somnium = fast;
+              vexillum = vexillumFast;
+              somnia = [ "vexillum" ];
             };
           in
           pkgs.runCommand "screensaver-tests"
@@ -3140,8 +3161,38 @@
                 no "share/somnium/signaculum_mesh.bin is not the model the goldens were rendered from"
               fi
 
+              # ── 2b. vexillum (in-tree Exsecutor banner): parity + refusals ─
+              ${command}/bin/oligarchy-screensaver --request 13 0 30 7 > vex.req
+              ${vexillumRef}/bin/vexillum < vex.req > vex.ref.out
+              ${vexillumFast}/bin/vexillum < vex.req > vex.c.out
+              if [ "$(stat -c %s vex.c.out)" -eq 1440000 ] && cmp -s vex.ref.out vex.c.out; then
+                pass "vexillum: reference and c builds render 30 identical 160x100 rgb24 frames"
+              else
+                no "vexillum: reference and c builds differ or wrong size"
+              fi
+              for build in reference:${vexillumRef} c:${vexillumFast}; do
+                name=''${build%%:*}; bin=''${build#*:}/bin/vexillum
+                for bad in brevis longa magia; do
+                  rc=0
+                  "$bin" < "$E/tests/data/somnium_$bad.bin" > "$name.vex.$bad.out" || rc=$?
+                  if [ "$rc" -eq 1 ] && [ ! -s "$name.vex.$bad.out" ]; then
+                    pass "$name vexillum refuses $bad: exit 1, nothing written"
+                  else
+                    no "$name vexillum $bad: exit $rc, expected exit 1 and 0 bytes"
+                  fi
+                done
+                ${command}/bin/oligarchy-screensaver --request 12 0 1 7 > vex.wrongid.req
+                rc=0
+                "$bin" < vex.wrongid.req > "$name.vex.wrongid.out" || rc=$?
+                if [ "$rc" -eq 1 ] && [ ! -s "$name.vex.wrongid.out" ]; then
+                  pass "$name vexillum refuses wrong effect id 12: exit 1, nothing written"
+                else
+                  no "$name vexillum wrongid: exit $rc, expected exit 1 and 0 bytes"
+                fi
+              done
+
               # ── 3. the real pipeline, headless ──────────────────────────
-              for run in "cycling:${cycling}:45" "logo:${logo}:30"; do
+              for run in "cycling:${cycling}:45" "logo:${logo}:30" "vexillum:${vexillumOnly}:30"; do
                 label=''${run%%:*}; rest=''${run#*:}
                 cmd=''${rest%:*}; n=''${rest##*:}
                 rc=0
@@ -3203,6 +3254,17 @@
                   [ "$ms" -gt 0 ] || ms=1
                   echo "measured: $name $eff: 60 frames in $ms ms = $(( 60000 / ms )) fps" | tee -a $out/report.txt
                 done
+              done
+
+              for build in reference:${vexillumRef} c:${vexillumFast}; do
+                name=''${build%%:*}; bin=''${build#*:}/bin/vexillum
+                ${command}/bin/oligarchy-screensaver --request 13 0 60 7 > req.bin
+                t0=$(date +%s%N)
+                "$bin" < req.bin > /dev/null
+                t1=$(date +%s%N)
+                ms=$(( (t1 - t0) / 1000000 ))
+                [ "$ms" -gt 0 ] || ms=1
+                echo "measured: $name vexillum: 60 frames in $ms ms = $(( 60000 / ms )) fps" | tee -a $out/report.txt
               done
 
               [ "$fail" -eq 0 ] || { echo "screensaver-tests: FAILED" >&2; exit 1; }

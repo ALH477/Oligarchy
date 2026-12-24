@@ -20,6 +20,7 @@ there). It has thirteen effects:
 | `plasma` | sine plasma |
 | `ignis` | fire |
 | `vita` | Conway's Life coloured by age |
+| `vexillum` | the animated **DEVS MEVS / MISERERE NOBIS** heraldic banner (ivory-bordered Petrine cross, crowned dove, Chi-Rho labarum, cross pattée, crossed papal keys, Byzantine double-headed eagle, cross fleury, and Α Ω on breathing crimson damask with sweeping metallic gold sheen and drifting embers), compiled in-tree from `./vexillum/vexillum.exsc` |
 
 The default order lets the rain resolve into the title and the stars lead
 into the logo.
@@ -27,6 +28,7 @@ into the logo.
 ```nix
 custom.screensaver = {
   enable = true;
+  # somnia = [ "vexillum" ];          # the animated DEVS MEVS banner alone
   # somnia = [ "titulus" "signum" ];  # the Oligarchy/Exsecutor pair only
   # period = 45;            # seconds per effect when cycling
   # fps = 20;
