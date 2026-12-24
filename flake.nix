@@ -3580,6 +3580,108 @@
               [ "$fail" -eq 0 ] || exit 1
               echo "$found oligarchy-adopt fixture(s) emit exactly their expected.nix" > $out/report.txt
             '';
+
+        # ════════════════════════════════════════════════════════════════════
+        # Slackware / Monarchy export: Oligarchy applications as .txz packages.
+        #
+        # lib/mkSlackwareTxz.nix packs files into a Slackware package and
+        # refuses to finish if install/slack-desc is malformed or any file
+        # references /nix/store. The two Exsecutor screensavers are exported
+        # from their C-backend build, recompiled statically against musl
+        # (lib/mkStaticExsecutorCProgram.nix), so the package runs on a
+        # system with no Nix. docs/slackware-export.md describes the pipeline.
+        #
+        #   nix build .#vexillum-txz .#wygzantivm-txz
+        # ════════════════════════════════════════════════════════════════════
+        vexillum-txz =
+          let
+            mkSlackwareTxz = import ./lib/mkSlackwareTxz.nix { inherit pkgs; };
+            mkStatic = import ./lib/mkStaticExsecutorCProgram.nix { inherit pkgs; };
+            cBuild = import ./modules/screensaver/vexillum.nix {
+              inherit pkgs;
+              exsecutor = inputs.exsecutor;
+              backend = "c";
+            };
+            static = mkStatic {
+              cProgram = cBuild;
+              host = "${inputs.exsecutor}/examples/somnium/hospes.c";
+            };
+          in
+          mkSlackwareTxz {
+            pname = "vexillum";
+            version = "0.1.0";
+            entries = [
+              {
+                source = "${static}/bin/vexillum";
+                dest = "usr/bin/vexillum";
+                mode = "0755";
+              }
+              {
+                source = ./modules/screensaver/slackware/vexillum-play;
+                dest = "usr/bin/vexillum-play";
+                mode = "0755";
+              }
+            ];
+            docs = [ ./modules/screensaver/slackware/vexillum/README ];
+            slackDesc = [
+              "vexillum (animated heraldic Exsecutor screensaver)"
+              ""
+              "vexillum renders the animated DEVS MEVS / MISERERE NOBIS banner."
+              "It is written in Exsecutor and reads one 17-byte SOM1 request on"
+              "stdin, then writes 160x100 rgb24 frames (48000 bytes each) to"
+              "stdout. vexillum-play shows it fullscreen through mpv."
+              ""
+              "Statically linked against musl: no libc and no Nix needed."
+              ""
+              "Homepage: https://github.com/ALH477/Oligarchy"
+              ""
+            ];
+          };
+
+        wygzantivm-txz =
+          let
+            mkSlackwareTxz = import ./lib/mkSlackwareTxz.nix { inherit pkgs; };
+            mkStatic = import ./lib/mkStaticExsecutorCProgram.nix { inherit pkgs; };
+            cBuild = import ./modules/screensaver/wygzantivm.nix {
+              inherit pkgs;
+              exsecutor = inputs.exsecutor;
+              backend = "c";
+            };
+            static = mkStatic {
+              cProgram = cBuild;
+              host = "${inputs.exsecutor}/examples/somnium/hospes.c";
+            };
+          in
+          mkSlackwareTxz {
+            pname = "wygzantivm";
+            version = "0.1.0";
+            entries = [
+              {
+                source = "${static}/bin/wygzantivm";
+                dest = "usr/bin/wygzantivm";
+                mode = "0755";
+              }
+              {
+                source = ./modules/screensaver/slackware/wygzantivm-play;
+                dest = "usr/bin/wygzantivm-play";
+                mode = "0755";
+              }
+            ];
+            docs = [ ./modules/screensaver/slackware/wygzantivm/README ];
+            slackDesc = [
+              "wygzantivm (waving flag Exsecutor screensaver)"
+              ""
+              "wygzantivm renders the waving imperial-purple Wygzantivm flag"
+              "with FOR WYGZANTIVM! rolling across it. It is written in"
+              "Exsecutor and reads one 17-byte SOM1 request on stdin, then"
+              "writes 160x100 rgb24 frames (48000 bytes each) to stdout."
+              "wygzantivm-play shows it fullscreen through mpv."
+              ""
+              "Statically linked against musl: no libc and no Nix needed."
+              ""
+              "Homepage: https://github.com/ALH477/Oligarchy"
+            ];
+          };
       }
       # ══════════════════════════════════════════════════════════════════════
       # The tests/default.nix VM suite, surfaced as `packages.test-<name>`.
@@ -4597,6 +4699,14 @@
       };
 
       formatter.${system} = pkgs.nixfmt-rfc-style;
+
+      # Helpers for building things outside NixOS. mkSlackwareTxz packs a
+      # Slackware .txz (docs/slackware-export.md); call it with a pkgs:
+      #   (oligarchy.lib.mkSlackwareTxz { inherit pkgs; }) { ... }
+      lib = {
+        mkSlackwareTxz = import ./lib/mkSlackwareTxz.nix;
+        mkStaticExsecutorCProgram = import ./lib/mkStaticExsecutorCProgram.nix;
+      };
 
       # ════════════════════════════════════════════════════════════════════════
       # BIOS UMA/iGPU-carve-out unlock tooling — deliberately isolated from

@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: 2026 DeMoD LLC
+# SPDX-License-Identifier: BSD-3-Clause
+
+wygzantivm 0.1.0 -- Exsecutor screensaver engine for Slackware / Monarchy
+=====================================================================
+
+wygzantivm renders the waving imperial-purple Wygzantivm flag with FOR WYGZANTIVM!. It is written in Exsecutor
+and built by Oligarchy (NixOS) from modules/screensaver/wygzantivm/wygzantivm.exsc
+through Exsecutor's C backend, statically linked against musl. The binary
+needs no libc from the system and nothing from Nix.
+
+It reads one 17-byte request on stdin and writes raw frames to stdout:
+
+  offset  size  field
+  0       4     "SOM1"
+  4       1     effect id (14 for wygzantivm)
+  5       4     frames to skip (little-endian u32)
+  9       4     frames to write (little-endian u32; 0xFFFFFFFF = forever)
+  13      4     seed (little-endian u32)
+
+Each frame is 160x100 pixels, rgb24, 48000 bytes. A bad request exits 1
+and writes nothing. The engine reads exactly one request, so a stream of
+several requests is refused; send one request per run.
+
+Install
+-------
+
+  sudo installpkg wygzantivm-0.1.0-x86_64-1oligarchy.txz
+
+This puts /usr/bin/wygzantivm and the player /usr/bin/wygzantivm-play in place.
+Remove the package with removepkg wygzantivm.
+
+Render one frame to a file
+-------------------------
+
+  printf 'SOM1\x0e\x00\x00\x00\x00\x01\x00\x00\x00\x07\x00\x00\x00' \
+    | wygzantivm > frame.rgb
+  # frame.rgb is exactly 48000 bytes
+
+Play it fullscreen
+------------------
+
+  wygzantivm-play
+
+wygzantivm-play sends "forever" requests, each with a fresh random seed, one
+engine run at a time, into mpv as 160x100 rgb24. It needs mpv. Esc or q
+quits; wygzantivm then stops by itself (SIGPIPE). On a plain console:
+
+  wygzantivm-play --vo=drm        (or --vo=caca)
+
+The same pipeline by hand:
+
+  { while :; do
+      printf 'SOM1\x0e\x00\x00\x00\x00\xff\xff\xff\xff\x07\x00\x00\x00'
+    done; } \
+  | while :; do wygzantivm || break; done \
+  | mpv --no-config --demuxer=rawvideo \
+      --demuxer-rawvideo-w=160 --demuxer-rawvideo-h=100 \
+      --demuxer-rawvideo-mp-format=rgb24 --demuxer-rawvideo-fps=20 \
+      --fs --ao=null --stop-screensaver=no -
+
+Licence: BSD-3-Clause. Source: https://github.com/ALH477/Oligarchy
