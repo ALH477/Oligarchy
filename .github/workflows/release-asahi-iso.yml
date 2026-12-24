@@ -61,6 +61,55 @@ jobs:
           nix flake metadata --no-update-lock-file >/dev/null
           git diff --exit-code -- flake.lock
 
+      # GitHub's archive/codeload endpoint (github.com/<owner>/<repo>/archive/...tar.gz)
+      # has been answering HTTP 429 (Too Many Requests) for the kernel trees, which
+      # made fetchFromGitHub fail with "cannot download source from any mirror"
+      # (run 51523883563). The git protocol still works, and a shallow clone of the
+      # pinned tag unpacks to exactly the same NAR as the GitHub tarball, so seed
+      # the fixed-output source path directly. Nix then skips the archive fetch.
+      # The store path is content-addressed, so if the pinned tag ever changes the
+      # seeded path simply goes unused and Nix fetches the source as before.
+      - name: Seed linux-asahi source from git (workaround for GitHub archive HTTP 429)
+        env:
+          ASAHI_LINUX_TAG: asahi-7.3.9-1
+          ASAHI_LINUX_REV: 8488d50bbc52ada419f972adb8625a20d0d096a5
+          ASAHI_LINUX_SRC: /nix/store/xfs84di1qc0i0h39srw459wr5fivl2ib-source
+        run: |
+          set -euo pipefail
+          if nix-store --check-validity "$ASAHI_LINUX_SRC" 2>/dev/null; then
+            echo "$ASAHI_LINUX_SRC already valid in the store; nothing to seed."
+            exit 0
+          fi
+          tmp="$(mktemp -d)"
+          trap 'chmod -R u+w "$tmp" && rm -rf "$tmp"' EXIT
+          for attempt in 1 2 3 4 5; do
+            if GIT_TERMINAL_PROMPT=0 git clone --quiet --depth 1 --branch "$ASAHI_LINUX_TAG" \
+                 https://github.com/AsahiLinux/linux "$tmp/linux"; then
+              break
+            fi
+            echo "git clone attempt $attempt failed"
+            rm -rf "$tmp/linux"
+            if [ "$attempt" = 5 ]; then
+              echo "::warning::Could not clone AsahiLinux/linux; falling back to Nix's normal source fetch."
+              exit 0
+            fi
+            sleep $((attempt * 15))
+          done
+          rev="$(git -C "$tmp/linux" rev-parse HEAD)"
+          if [ "$rev" != "$ASAHI_LINUX_REV" ]; then
+            echo "::warning::AsahiLinux/linux $ASAHI_LINUX_TAG is $rev, expected $ASAHI_LINUX_REV; not seeding."
+            exit 0
+          fi
+          rm -rf "$tmp/linux/.git"
+          added="$(nix store add --name source --mode nar "$tmp/linux")"
+          if [ "$added" != "$ASAHI_LINUX_SRC" ]; then
+            echo "::warning::Seeded $added instead of $ASAHI_LINUX_SRC (pin changed?); Nix will fetch the source itself."
+            exit 0
+          fi
+          nix-store --check-validity "$ASAHI_LINUX_SRC"
+          echo "Seeded $ASAHI_LINUX_SRC from git tag $ASAHI_LINUX_TAG ($rev)."
+          df -h
+
       - name: Build .#packages.aarch64-linux.iso
         run: |
           set -euo pipefail
