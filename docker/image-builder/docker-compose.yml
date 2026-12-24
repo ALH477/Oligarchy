@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2025-2026 DeMoD LLC
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# docker compose up --build -d   -> http://127.0.0.1:8787
+# docker compose down           -> stops the builder; the /nix volume is kept.
+name: oligarchy-image-builder
+
+services:
+  builder:
+    platform: linux/amd64
+    build: .
+    image: oligarchy-image-builder:local
+    # Published on the loopback interface only: the wizard is never reachable
+    # from the network.
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      # The Nix store lives on a named volume (native ext4 inside Docker's
+      # Linux VM). Never bind-mount it from Windows or macOS: those file
+      # systems are case-insensitive and slow for the store's many files.
+      - oligarchy-nix-store:/nix
+      - ./config:/config
+      - ./out:/out
+      # The local checkout, read-only. Without it (folder copied on its own)
+      # the builder fetches https://github.com/ALH477/Oligarchy.git instead.
+      - ../..:/repo:ro
+    restart: unless-stopped
+
+volumes:
+  oligarchy-nix-store:

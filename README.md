@@ -461,6 +461,8 @@ Every control is a declarative NixOS option, default-off unless noted. See [`doc
    - Boot → Calamares → pick your silicon on the Target page → conquer disk, encryption, user setup → reboot into victory.
    - What lands is Oligarchy itself, this flake at `/etc/nixos`: `sudo nixos-rebuild switch --flake /etc/nixos#installed`. From a TTY instead: `sudo oligarchy-install --profile <target> --user <you>`. See `docs/installer.md`.
 
+   Building on Windows or macOS? `docker/image-builder/` builds a dedicated install ISO with Docker and a local web wizard at `http://127.0.0.1:8787`; see `docker/image-builder/README.md`.
+
 5. **Existing System Quick Switch** (post-install — pick your silicon):
    ```bash
    cd /etc/nixos

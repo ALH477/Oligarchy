@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "profile": "nixos-generic",
+  "hostname": "oligarchy",
+  "username": "user",
+  "timezone": "America/Los_Angeles",
+  "keymap": "us",
+  "sshAuthorizedKeys": [],
+  "demod": {
+    "enable": false,
+    "engine": "local",
+    "dspVm": false
+  },
+  "extraPackages": [],
+  "localNix": null
+}
