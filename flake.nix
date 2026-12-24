@@ -644,6 +644,12 @@
         # VM Manager - Hybrid VM management
         vm-manager.nixosModules.quickemu-vm
         vm-manager.nixosModules.dsp-vm
+        # Reproducible DSP coprocessor guest image (built lazily only when
+        # custom.vm.dsp.enable = true) wired for every target, mkInstalled,
+        # and nixosModules.default consumers.
+        ({ config, lib, ... }: {
+          custom.vm.dsp.archibaldOS.diskImage = lib.mkDefault (mkDspImage (dspGuestFor config));
+        })
 
         # DSP Coprocessor Control — TUI/CLI tool
         dsp-ctl.nixosModules.dsp-ctl
@@ -857,29 +863,6 @@
             #   curl -s http://127.0.0.1:5111/nix-cache-info
             oligarchy-p2p.nixosModules.default
 
-            # ── DSP coprocessor guest image ────────────────────────────────────
-            # Workstation only, and this sets the IMAGE, not `enable` — enabling
-            # the VM stays in ~/.config/oligarchy/local.nix, because starting it
-            # hands the passed-through xHCI controller to the guest and the audio
-            # interfaces vanish from the host.
-            #
-            # Everything else about this VM (VFIO device ids, cores, hugepages,
-            # NETJACK) is already configured in configuration.nix. The one thing
-            # that was never reproducible was the disk: the default is a path under
-            # /home that nothing builds, and the image sitting there had no EFI
-            # system partition, so OVMF fell through to PXE and the VM sat in a
-            # netboot loop pinning the isolated cores. It is now a derivation.
-            #
-            # The image is built from THIS host's custom.vm.dsp values
-            # (mkDspImage above): the guest's address, the NetJack2 port, the
-            # rate and period, and the ssh keys (custom.user.sshAuthorizedKeys,
-            # so the latency harness can drive jackd from INSIDE the RT guest:
-            # measuring from the host measures the host's scheduler, which is
-            # the thing under test). The guest is at 10.78.0.2 on the routed
-            # tap; there is no loopback forward any more.
-            ({ config, ... }: {
-              custom.vm.dsp.archibaldOS.diskImage = mkDspImage (dspGuestFor config);
-            })
           ];
         };
 

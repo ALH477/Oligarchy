@@ -880,8 +880,29 @@
         '')
       ];
 
-      users.users.asher.extraGroups = [ "libvirtd" "kvm" "audio" ];
+      # Let a wheel user arm/disarm the DSP coprocessor (`dsp-arm`) without a
+      # password — scoped to exactly this unit. NetJack2 (`dsp-netjack`) is a
+      # user unit and needs no rule.
+      security.polkit.extraConfig = ''
+        polkit.addRule(function(action, subject) {
+          if (action.id == "org.freedesktop.systemd1.manage-units" && subject.isInGroup("wheel")) {
+            var unit = action.lookup("unit");
+            if (unit == "${cfg.name}.service") {
+              return polkit.Result.YES;
+            }
+          }
+        });
+      '';
     }
+
+      (
+        let
+          userName = lib.attrByPath [ "custom" "user" "name" ] null config;
+        in
+        lib.mkIf (userName != null) {
+          users.users.${userName}.extraGroups = [ "libvirtd" "kvm" "audio" ];
+        }
+      )
 
       (lib.mkIf routed {
         # The tap, persistent, with the host's address. QEMU (root) attaches to
