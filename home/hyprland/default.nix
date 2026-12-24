@@ -578,7 +578,7 @@ in
         (lib.optional (features.hasBattery or false) "$mod, F12, exec, ~/.config/hypr/scripts/lid.sh toggle")
 
         # DCF (DeMoD Communication Framework) — moved off Super+D (now the control center)
-        (lib.optional (features.enableDCF or false) "$mod SHIFT, D, exec, $terminal --title 'DCF Control' -e dcf-control")
+        (lib.optional ((osConfig.custom.hydramesh.enable or false) || (features.enableDCF or false)) "$mod SHIFT, D, exec, $terminal --title 'DCF Control' -e dcf-control")
 
         # Windscribe tunnel (custom.vpn). The tunnel is on demand and has no
         # kill switch, so flipping it is a deliberate, frequent act and earns a

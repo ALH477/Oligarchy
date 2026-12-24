@@ -3315,6 +3315,14 @@
         # five existing targets keep their framework / gpu / cpu profile.
         # Six host evaluations, eval-only, hence legacyPackages.
         #   nix build .#platform-contract
+        # demod-contract — first-class DeMoD integration, DSP VM portability,
+        # and DCF control-center hygiene (eval-only).
+        #   nix build .#demod-contract
+        demod-contract = import ./tests/demod/contract.nix {
+          inherit pkgs mkInstalled;
+          hosts = self.nixosConfigurations;
+        };
+
         platform-contract = import ./tests/platform/contract.nix {
           inherit pkgs nixpkgs;
           hosts = self.nixosConfigurations;

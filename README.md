@@ -100,7 +100,7 @@ Input Your Birthday—or Pay the Eternal Fee.
 
 The Oligarchy endures.  
 
-**DeMoD IP Blocker still active · DCF tray auto-starts · DSP now optional but unstoppable when armed**
+**DeMoD IP Blocker still active · DCF SDK tools on by default (tray opt-in) · DSP now optional and recommended for pro audio**
 
 ![Oligarchy + ArchibaldOS-DSP](./assets/wallpaper.jpg)
 
@@ -172,6 +172,26 @@ The crown jewel goes declarative. A **rig** is an effect chain that runs as a JA
 - **Faust `.dsp`** — write the signal processing *as code*, compiled to a JACK client at build time. The seed of the forthcoming Terminus **FX Bazaar**.
 
 Your tone lives in your NixOS config and hot-swaps like a persona. The waybar shows the live round-trip latency; `dsp-bench` proves it.
+
+## DeMoD Desktop Application Suite (`custom.demod`)
+
+Oligarchy packages the DeMoD audio/DSP suite (`demod`, `demod-mixer`, `demod-dsp-studio`, `.desktop` launchers, and `demod-engine` / `demod-rt-autolink` user services) directly from the pinned `archibaldos.inputs.demod` flake input. It is opt-in per host (`custom.demod.enable = false` by default, and off on the live ISO):
+
+```nix
+# Convenient zero-VM default: runs the DeMoD engine locally on the host via PipeWire
+custom.demod.enable = true;
+# custom.demod.engine = "local"; # default
+```
+
+**Recommended for professional audio/DSP work:** pair the isolated **ArchibaldOS DSP VM** (`custom.vm.dsp.enable = true`) with remote engine mode so hard-RT audio processing stays off the desktop scheduler:
+
+```nix
+custom.vm.dsp.enable = true;
+custom.demod = {
+  enable = true;
+  engine = "remote"; # connects over DCF to custom.demod.remoteAddress (default 10.78.0.2:47000)
+};
+```
 
 ## DeMoD Branded Fortress
 
@@ -506,7 +526,7 @@ Every control is a declarative NixOS option, default-off unless noted. See [`doc
   - Configurable via `services.oligarchyGreeting`
   
 - **Boot Intro** (auto-plays on tty1 before the display manager):
-  - Rendered once at build time; the cinematic lives at `/etc/demod/boot-intro.mp4`
+  - Rendered once at build time into the Nix store by `services.boot-intro`
   - Tune the spectacle: `theme` (9 palettes), `renderQuality` (fast→ultra), `scanlines`, `scanlineIntensity`, `chromaticAberration`, `grain`
   - `source = "generate"` (FFmpeg from your `soundFile`) or `"file"` (pre-rendered)
   - Config: `services.boot-intro`

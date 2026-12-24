@@ -248,6 +248,12 @@ jobs:
       - name: nix build .#platform-contract
         run: nix build --no-update-lock-file --print-build-logs .#platform-contract
 
+      # demod-contract: DeMoD opt-in defaults, local/remote engine modes,
+      # DSP VM user/image/polkit portability on non-asher installed fixtures,
+      # dsp-status.desktop gating, and DCF control-center script hygiene.
+      - name: nix build .#demod-contract
+        run: nix build --no-update-lock-file --print-build-logs .#demod-contract
+
   # Every file's copyright and licence must be declared, in its own SPDX header
   # or in REUSE.toml, with the licence text in LICENSES/. No Nix needed, so it
   # is its own job rather than a step behind the evaluation above.

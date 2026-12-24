@@ -68,7 +68,7 @@ cmd_mcp() {
     "system|Kernel, host, persona, power|oligarchy-ctl status|oligarchy-ctl status"
     "ai|Ollama + Blipply + Voice|ai-stack status|ai-stack status"
     "dsp|Audio/DSP coprocessor|dsp-status|dsp-status"
-    "dcf|DCF mesh + HydraMesh|hydramesh-status|hydramesh-status"
+    "dcf|DCF mesh + HydraMesh|dcf status|dcf status"
     "security|Firewall, AV, USB guard|oligarchy-security status --oneline|oligarchy-security status"
     "net|IP, egress, DNS|ip -o addr|ip addr"
     "vm|DSP VM coprocessor|oligarchy-dsp status|oligarchy-dsp status"

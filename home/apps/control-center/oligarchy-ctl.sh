@@ -6,7 +6,7 @@
 #   oligarchy-ctl cats              # "id|Label" per category
 #   oligarchy-ctl items <category>  # "id|Label" per action
 #   oligarchy-ctl run <action-id>   # execute an action
-# Kept deliberately dependency-light; system tools (ai-stack, hydramesh-*, dsp-*,
+# Kept deliberately dependency-light; system tools (ai-stack, dcf, hydramesh, dsp-*,
 # hyprctl, powerprofilesctl, nmtui, wlogout, hyprlock) are resolved from PATH.
 # ─────────────────────────────────────────────────────────────────────────────
 set -uo pipefail
@@ -83,8 +83,10 @@ status() {
   if command -v powerprofilesctl >/dev/null 2>&1; then
     echo "Power  : $(powerprofilesctl get 2>/dev/null || echo n/a)"
   fi
-  if command -v hydramesh-status >/dev/null 2>&1; then
-    echo "DCF    : $(hydramesh-status 2>/dev/null | head -n1)"
+  if command -v dcf >/dev/null 2>&1; then
+    echo "DCF    : $(dcf status 2>/dev/null | head -n1 || echo 'dcf CLI ready')"
+  elif command -v hydramesh >/dev/null 2>&1; then
+    echo "DCF    : $(hydramesh status 2>/dev/null | head -n1 || echo 'hydramesh CLI ready')"
   fi
   if command -v ai-stack >/dev/null 2>&1; then
     echo "AI     : $(ai-stack status 2>/dev/null | head -n1)"
@@ -401,10 +403,30 @@ run() {
     helvum-open)      setsid -f helvum >/dev/null 2>&1 & ;;
     easyeffects-open) setsid -f easyeffects >/dev/null 2>&1 & ;;
 
-    dcf-status)     visible hydramesh-status ;;
-    dcf-logs)       in_term hydramesh-logs ;;
-    dcf-restart)    visible hydramesh-restart ;;
-    dcf-pull)       visible hydramesh-pull ;;
+    dcf-status)
+      visible bash -c '
+        if command -v dcf >/dev/null 2>&1; then
+          dcf status
+        elif command -v hydramesh >/dev/null 2>&1; then
+          hydramesh status
+        else
+          echo "dcf/hydramesh CLI unavailable (set custom.hydramesh.enable = true)"
+        fi
+        echo "--- docker-dcf-sdk.service ---"
+        systemctl is-active docker-dcf-sdk.service 2>/dev/null || echo "inactive"
+      '
+      ;;
+    dcf-logs)       in_term journalctl -u docker-dcf-sdk.service -n 100 -f ;;
+    dcf-restart)    visible sudo systemctl restart docker-dcf-sdk.service ;;
+    dcf-pull)
+      visible bash -c '
+        if systemctl list-unit-files docker-dcf-sdk.service >/dev/null 2>&1 && command -v docker >/dev/null 2>&1; then
+          docker pull alh477/dcf-rs:latest
+        else
+          echo "DCF community node container not enabled (set custom.dcfCommunityNode.enable = true)"
+        fi
+      '
+      ;;
     dcf-control)    in_term dcf-control ;;
 
     net-tui)        in_term nmtui ;;
