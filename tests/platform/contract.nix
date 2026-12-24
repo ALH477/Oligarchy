@@ -8,7 +8,7 @@
 # legacyPackages, like installer-contract: `nix flake check` never pays for it.
 #
 #   nix build .#platform-contract
-{ pkgs, hosts }:
+{ pkgs, nixpkgs, hosts, iso, nixosModule }:
 
 let
   lib = pkgs.lib;
@@ -16,6 +16,23 @@ let
   c = name: hosts.${name}.config;
 
   generic = p "nixos-generic";
+
+  # nixosModules.default as a foreign flake would import it: no specialArgs,
+  # only a root filesystem and a boot loader stub.
+  downstream = nixpkgs.lib.nixosSystem {
+    system = pkgs.stdenv.hostPlatform.system;
+    modules = [
+      nixosModule
+      {
+        fileSystems."/" = {
+          device = "none";
+          fsType = "tmpfs";
+        };
+        boot.loader.grub.device = "nodev";
+      }
+    ];
+  };
+  downstreamDrv = downstream.config.system.build.toplevel.drvPath;
 
   existing = [
     {
@@ -142,7 +159,62 @@ let
         ok = (p e.host).framework == e.framework && (p e.host).gpu == e.gpu && (p e.host).cpu == e.cpu;
       }
     ])
-    existing;
+    existing
+  ++ [
+    # ── the live ISO is hardware-neutral ──────────────────────────────────
+    {
+      name = "iso: custom.platform.framework == false";
+      ok = iso.custom.platform.framework == false;
+    }
+    {
+      name = "iso: custom.platform.gpu == \"auto\" (modesetting only, no vendor stack)";
+      ok = iso.custom.platform.gpu == "auto";
+    }
+    {
+      name = "iso: no Framework 16 dGPU PCI id or ROCm gfx override";
+      ok = iso.custom.platform.dgpuPciId == null && iso.custom.platform.rocmGfxOverride == null
+        && iso.custom.platform.hasDgpu == false;
+    }
+    {
+      name = "iso: no fw-fanctrl, Framework udev rule, framework-tool, usbcore.autosuspend=-1";
+      ok = iso.hardware.fw-fanctrl.enable == false
+        && !(lib.hasInfix ''ATTR{idVendor}=="32ac"'' iso.services.udev.extraRules)
+        && !(lib.any (pkg: (pkg.pname or pkg.name or "") == "framework-tool") iso.environment.systemPackages)
+        && !(lib.elem "usbcore.autosuspend=-1" iso.boot.kernelParams);
+    }
+    {
+      name = "iso: initrd can boot SATA drives (ahci) and loads both KVM modules";
+      ok = lib.elem "ahci" iso.boot.initrd.availableKernelModules
+        && lib.elem "kvm-amd" iso.boot.kernelModules
+        && lib.elem "kvm-intel" iso.boot.kernelModules;
+    }
+    {
+      name = "iso: early microcode for both AMD and Intel CPUs";
+      ok = iso.hardware.cpu.amd.updateMicrocode && iso.hardware.cpu.intel.updateMicrocode;
+    }
+    {
+      name = "iso evaluates with no failed assertion";
+      ok = lib.filter (a: !a.assertion) iso.assertions == [ ];
+    }
+    {
+      name = "nixos-intel and nixos-optimus initrds can boot SATA drives (ahci)";
+      ok = lib.elem "ahci" (c "nixos-intel").boot.initrd.availableKernelModules
+        && lib.elem "ahci" (c "nixos-optimus").boot.initrd.availableKernelModules;
+    }
+
+    # ── nixosModules.default works for a downstream flake ─────────────────
+    {
+      name = "nixosModules.default evaluates in a minimal nixosSystem (stub root, GRUB nodev) with no failed assertion";
+      ok = downstreamDrv != "" && lib.filter (a: !a.assertion) downstream.config.assertions == [ ];
+    }
+    {
+      name = "nixosModules.default brings the Oligarchy stack (custom.platform, lanzaboote, Home Manager) and no Framework hardware file";
+      ok = downstream.options ? custom && downstream.options.custom ? platform
+        && downstream.options.boot ? lanzaboote
+        && downstream.options ? home-manager
+        && downstream.config.fileSystems."/".fsType == "tmpfs";
+    }
+  ];
 
   failed = lib.filter (x: !x.ok) checks;
   report = lib.concatMapStringsSep "\n" (x: (if x.ok then "PASS: " else "FAIL: ") + x.name) checks;

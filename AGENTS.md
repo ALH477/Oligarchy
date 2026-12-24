@@ -95,7 +95,7 @@ kind: file_contains
 path: flake.nix
 pattern: nixosConfigurations.nixos-optimus
 -->
-Hosts in `flake.nix`: `nixos` (primary), `nixos-asher` (committed `hosts/asher/` layer), `nixos-fw13` / `nixos-intel` / `nixos-optimus` (UUID stubs, unverified), `builder`. User is `custom.user.name` (default `asher`).
+Hosts in `flake.nix`: `nixos` (primary), `nixos-asher` (committed `hosts/asher/` layer), `nixos-fw13` / `nixos-intel` / `nixos-optimus` (UUID stubs, unverified), `nixos-generic` (any other x86_64 desktop or laptop: no board module, `framework = false`, `gpu = "auto"` until `hosts/installed/platform.json` says otherwise), `builder`. The installer ISO is hardware-neutral and its default target is `nixos-generic`. Other flakes can import the shared stack as `nixosModules.default` (alias `nixosModules.oligarchy`). User is `custom.user.name` (default `asher`).
 <!-- truth:end -->
 
 ## Bound facts

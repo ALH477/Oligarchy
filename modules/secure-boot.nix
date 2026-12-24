@@ -1,4 +1,4 @@
-{ config, lib, pkgs, inputs, ... }:
+{ config, lib, pkgs, ... }:
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Secure Boot via lanzaboote (opt-in)
@@ -20,7 +20,10 @@ let
   cfg = config.custom.secureBoot;
 in
 {
-  imports = [ inputs.lanzaboote.nixosModules.lanzaboote ];
+  # The lanzaboote module itself is imported by flake.nix's commonModules, not
+  # here. An import reads module arguments before config exists, so it can
+  # only see specialArgs; nixosModules.default hands the stack's arguments to
+  # a consumer through _module.args, which an import cannot reach.
 
   options.custom.secureBoot = {
     enable = lib.mkEnableOption "Secure Boot via lanzaboote (enroll keys FIRST — see runbook)";

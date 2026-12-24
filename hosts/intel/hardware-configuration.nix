@@ -15,7 +15,7 @@
   ];
 
   boot.initrd.availableKernelModules = [
-    "nvme" "xhci_pci" "thunderbolt" "usbhid" "uas" "sd_mod"
+    "nvme" "ahci" "xhci_pci" "thunderbolt" "usbhid" "uas" "sd_mod"
   ];
   boot.initrd.kernelModules = [ ];
 
