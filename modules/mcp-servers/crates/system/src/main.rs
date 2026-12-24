@@ -28,6 +28,7 @@ const VALID_HOSTS: &[&str] = &[
     "nixos-fw13",
     "nixos-intel",
     "nixos-optimus",
+    "nixos-generic",
     "nixos-asher",
     "builder",
 ];
@@ -95,10 +96,12 @@ impl Server {
     #[tool(description = "Available custom.platform.gpu values and the matching flake targets.")]
     fn gpu_options(&self) -> String {
         audit::tool(ASPECT, "gpu_options", "");
-        "amd (.#nixos, .#nixos-fw13, .#nixos-asher), intel (.#nixos-intel), nvidia-optimus (.#nixos-optimus)".into()
+        "amd (.#nixos, .#nixos-fw13, .#nixos-asher), intel (.#nixos-intel), nvidia-optimus (.#nixos-optimus), \
+         nvidia (desktop Nvidia driving the display), amd-nvidia (AMD iGPU + Nvidia dGPU, PRIME render offload), \
+         auto (modesetting/Mesa only; .#nixos-generic default, refined by hosts/installed/platform.json)".into()
     }
 
-    #[tool(description = "nixos-rebuild dry-build for a host (nixos / nixos-fw13 / nixos-intel / nixos-optimus / nixos-asher / builder). Computes what WOULD build without activating. Heavy; may take minutes.")]
+    #[tool(description = "nixos-rebuild dry-build for a host (nixos / nixos-fw13 / nixos-intel / nixos-optimus / nixos-generic / nixos-asher / builder). Computes what WOULD build without activating. Heavy; may take minutes.")]
     fn dry_build(&self, #[tool(param)] host: String) -> String {
         if !VALID_HOSTS.contains(&host.as_str()) {
             return format!(
@@ -206,9 +209,18 @@ mod tests {
 
     #[test]
     fn valid_hosts_accepts_every_known_configuration() {
-        for host in ["nixos", "nixos-fw13", "nixos-intel", "nixos-optimus", "nixos-asher", "builder"] {
+        for host in ["nixos", "nixos-fw13", "nixos-intel", "nixos-optimus", "nixos-generic", "nixos-asher", "builder"] {
             assert!(VALID_HOSTS.contains(&host), "expected {host} to be a valid dry_build host");
         }
+    }
+
+    #[test]
+    fn gpu_options_lists_every_platform_gpu_mode() {
+        let out = Server::default().gpu_options();
+        for mode in ["amd", "intel", "nvidia-optimus", "nvidia", "amd-nvidia", "auto"] {
+            assert!(out.split(|c: char| !(c.is_alphanumeric() || c == '-')).any(|w| w == mode), "gpu_options is missing {mode}: {out}");
+        }
+        assert!(out.contains(".#nixos-generic"), "gpu_options should name .#nixos-generic: {out}");
     }
 
     #[test]

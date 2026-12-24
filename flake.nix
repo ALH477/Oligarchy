@@ -609,6 +609,10 @@
         # modules/companions/README.md.
         ./modules/companions
 
+        # lanzaboote (opt-in via custom.secureBoot), imported here rather than
+        # from modules/secure-boot.nix so the module stack also evaluates when
+        # its arguments arrive through _module.args (nixosModules.default).
+        inputs.lanzaboote.nixosModules.lanzaboote
         ./modules/secure-boot.nix
         ./modules/agentic-local-ai.nix
         # oligarchy-mcp.nix removed — replaced by mcp-servers.nixosModules.default
@@ -1024,14 +1028,199 @@
         distro = "Oligarchy";
         source = self;
         profiles = installerProfiles;
-        defaultProfile = "nixos";
+        defaultProfile = "nixos-generic";
       };
+
+      # The live ISO's modules, named so tests/platform/contract.nix can
+      # evaluate the same system (plus nixos-generators' install-iso format
+      # module) and check that it is hardware-neutral.
+      isoModules = commonModules ++ [
+        # Hardware-neutral live image (PR 5 of the portability series). It
+        # used to import nixos-hardware's framework-16-7040-amd and the
+        # Framework 16 hardware file with framework = true, so the live
+        # session carried Framework tweaks onto every machine it booted on.
+        # Now: no board module, the generic hardware stub (ahci for SATA
+        # disks, both KVM modules, redistributable firmware for either CPU
+        # vendor), and the same neutral custom.platform baseline as
+        # installTargets.nixos-generic. cpu has no "auto" value, so it
+        # keeps its "amd" default; the only thing that selects is
+        # amd_pstate=active, which an Intel kernel ignores. The installed
+        # system gets its real hardware from the installer's scan and,
+        # for nixos-generic, hosts/installed/platform.json.
+        ./hosts/generic/hardware-configuration.nix
+        {
+          custom.platform = {
+            gpu = "auto";
+            framework = false;
+            frameworkModel = null;
+            hasDgpu = false;
+            dgpuPciId = null;
+            rocmGfxOverride = null;
+            bootIntroResolution = "1920x1080";
+            disablePcieAspm = false;
+            threadIrqs = false;
+            fingerprint = false;
+          };
+          # Early microcode for both CPU vendors. The Framework 16 hardware
+          # file the ISO used before loaded AMD microcode only, and
+          # hosts/generic leaves the choice to nixos-generate-config, so
+          # without this the live image would ship no microcode at all.
+          hardware.cpu.amd.updateMicrocode = true;
+          hardware.cpu.intel.updateMicrocode = true;
+        }
+
+        "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-graphical-calamares-plasma6.nix"
+
+        # The graphical installer installs Oligarchy: a target page (the
+        # four laptops, plus plain NixOS) and a job that copies this flake
+        # to /etc/nixos and installs `#installed` from it, instead of the
+        # stock job's generic configuration.nix. docs/installer.md.
+        (import ./installer/iso.nix {
+          distro = "Oligarchy";
+          source = self;
+          profiles = installerProfiles;
+          defaultProfile = "nixos-generic";
+        })
+
+        ({ lib, ... }: {
+          # ISO-specific overrides
+          networking.hostName = "oligarchy-iso";
+          services.displayManager.sddm.enable = lib.mkForce true;
+          services.displayManager.sddm.wayland.enable = lib.mkForce true;
+          services.desktopManager.plasma6.enable = lib.mkForce true;
+          # greetd is the production greeter but fights SDDM for tty1 on
+          # the installer; force it off wherever SDDM was forced on.
+          services.greetd.enable = lib.mkForce false;
+
+          # The installer has no maintainer's home directory and is always
+          # built purely, so configuration.nix's pure-eval advisory is
+          # noise here — and it DOES reach this output: the ISO embeds the
+          # system closure, so it evaluates system.build.toplevel, which is
+          # where showWarnings sits. Silence it the way the advisory's own
+          # text tells you to.
+          custom.localOverrides.expected = lib.mkForce false;
+
+          # Disable production services in ISO
+          services.ollamaAgentic.enable = lib.mkForce false;
+          custom.dcfCommunityNode.enable = lib.mkForce false;
+          custom.dcfIdentity.enable = lib.mkForce false;
+          services.dcf-tray.enable = lib.mkForce false;
+          networking.firewall.strictEgress.enable = lib.mkForce false;
+          networking.firewall.blocklists.enable = lib.mkForce false;
+          hardware.cpuSecurity.enable = lib.mkForce false;
+          custom.security.hardening.enable = lib.mkForce false;
+          custom.malwareShield.enable = lib.mkForce false;
+          custom.secrets.enable = lib.mkForce false;
+          custom.mcpServers.enable = lib.mkForce false;
+          custom.oligarchyForge.enable = lib.mkForce false;
+          # HydraMesh is a requirement of the INSTALLED system, but its SBCL
+          # (hydramesh-lisp) and Faust/GCC (hydramodem) builds have no place in
+          # the installer image. Drop this mkForce if the ISO must ship them.
+          custom.hydramesh.enable = lib.mkForce false;
+          # configuration.nix (via commonModules) turns custom.nnnvim.enable
+          # on for installed hosts. The installer must not inherit that:
+          # Rule 9, ISO stays light. vim remains in systemPackages.
+          custom.nnnvim.enable = lib.mkForce false;
+          custom.nnnvim.withLsp = lib.mkForce false;
+          # Rule 9 says the ISO stays light *by default*, not merely when a
+          # module's `enable` default happens to be false. Personal apps
+          # (android-mirror udev rules, adbusers, scrcpy) ride a
+          # `custom.desktopFeatures` default — force the whole feature off.
+          custom.desktopFeatures.enablePersonalApps = lib.mkForce false;
+          custom.androidMirror.enable = lib.mkForce false;
+          # Same Rule 9 reading: off by default already, forced anyway so
+          # the installer never carries a tunnel or a secret slot for one.
+          custom.vpn.enable = lib.mkForce false;
+          custom.windscribeApp.enable = lib.mkForce false;
+
+          # fwupd is enabled above for oligarchy-hw-detect, but the weekly
+          # refresh timer phones LVFS the moment the live image nets up.
+          systemd.timers.fwupd-refresh.wantedBy = lib.mkForce [ ];
+
+          boot.supportedFilesystems = lib.mkForce [
+            "btrfs"
+            "reiserfs"
+            "vfat"
+            "f2fs"
+            "xfs"
+            "ntfs"
+            "cifs"
+          ];
+
+          users.users.nixos = {
+            isNormalUser = true;
+            extraGroups = [ "wheel" "networkmanager" "video" "audio" ];
+            initialPassword = "nixos";
+          };
+
+          services.getty.autologinUser = "nixos";
+          services.displayManager.autoLogin = {
+            enable = true;
+            user = "nixos";
+          };
+
+          # sshd runs at boot on every NixOS installer image. With the
+          # published password above and PasswordAuthentication on, anyone
+          # who could reach :22 logged in as a passwordless-sudo wheel
+          # user. The firewall admits :22 on tailscale0 only, so that was
+          # the tailnet, if the live session ever joined it; and NixOS's
+          # default KbdInteractiveAuthentication = true is a second
+          # password path through PAM, so both are off. Keys still work:
+          # put one in ~nixos/.ssh/authorized_keys from the live session.
+          services.openssh = {
+            enable = true;
+            settings = {
+              PermitRootLogin = "prohibit-password";
+              PasswordAuthentication = false;
+              KbdInteractiveAuthentication = false;
+            };
+          };
+
+          documentation.enable = false;
+          documentation.nixos.enable = false;
+
+          # Framework hardware-detect + fwupd firmware-check helper —
+          # run `oligarchy-hw-detect` from a TTY before nixos-install.
+          # oligarchy-adopt ships beside it so the locale round-trip is
+          # available on the installed system without fetching anything:
+          # the user runs it once, after install, before the first switch.
+          # oligarchy-install is the installer from a TTY: the same job the
+          # graphical installer runs (installer/), with flags for answers.
+          environment.systemPackages = [ oligarchyHwDetect oligarchyAdopt oligarchyInstall ];
+          services.fwupd.enable = lib.mkForce true;
+        })
+      ];
 
     in
     {
       # ════════════════════════════════════════════════════════════════════════
       # System Configurations (one per hardware target)
       # ════════════════════════════════════════════════════════════════════════
+
+      # ════════════════════════════════════════════════════════════════════════
+      # nixosModules.default — the shared Oligarchy module stack, for flakes
+      # that are not this one.
+      #
+      # Exactly what mkHost puts under every host before the host's own
+      # modules: commonModules (custom.platform, custom.user, custom.locale,
+      # configuration.nix and the feature modules) plus the Home Manager
+      # integration. No hardware-configuration.nix and no nixos-hardware board
+      # module, so the consumer supplies its own disk/boot scan and picks its
+      # hardware through custom.platform (framework defaults to true, the
+      # Framework 16 baseline; set custom.platform.framework = false and
+      # gpu = "auto" for generic x86_64 hardware, as nixos-generic does).
+      #
+      # The stack's modules read flake inputs from module arguments
+      # (specialArgs: inputs, nixpkgs-unstable, hydramesh, ...). A consumer
+      # does not pass those, so they are injected here through _module.args.
+      # A consumer that does pass the same name in specialArgs gets a
+      # "defined multiple times" error rather than a silent override.
+      # ════════════════════════════════════════════════════════════════════════
+      nixosModules.oligarchy = {
+        imports = commonModules ++ [ hmModule ];
+        _module.args = specialArgs;
+      };
+      nixosModules.default = self.nixosModules.oligarchy;
 
       # Framework 16 AMD 7040 — the original target, behaviour unchanged.
       nixosConfigurations.nixos = mkTarget installTargets.nixos;
@@ -1755,134 +1944,7 @@
           format = "install-iso";
           specialArgs = builtins.removeAttrs specialArgs [ "archibaldos" ];
 
-          modules = commonModules ++ [
-            # Installer image targets the Framework 16 AMD (status quo). Hardware
-            # modules are now per-host, so re-add them explicitly here.
-            nixos-hardware.nixosModules.framework-16-7040-amd
-            ./modules/hardware-configuration.nix
-            { custom.platform = { gpu = "amd"; cpu = "amd"; framework = true; }; }
-
-            "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-graphical-calamares-plasma6.nix"
-
-            # The graphical installer installs Oligarchy: a target page (the
-            # four laptops, plus plain NixOS) and a job that copies this flake
-            # to /etc/nixos and installs `#installed` from it, instead of the
-            # stock job's generic configuration.nix. docs/installer.md.
-            (import ./installer/iso.nix {
-              distro = "Oligarchy";
-              source = self;
-              profiles = installerProfiles;
-              defaultProfile = "nixos";
-            })
-
-            ({ lib, ... }: {
-              # ISO-specific overrides
-              networking.hostName = "oligarchy-iso";
-              services.displayManager.sddm.enable = lib.mkForce true;
-              services.displayManager.sddm.wayland.enable = lib.mkForce true;
-              services.desktopManager.plasma6.enable = lib.mkForce true;
-              # greetd is the production greeter but fights SDDM for tty1 on
-              # the installer; force it off wherever SDDM was forced on.
-              services.greetd.enable = lib.mkForce false;
-
-              # The installer has no maintainer's home directory and is always
-              # built purely, so configuration.nix's pure-eval advisory is
-              # noise here — and it DOES reach this output: the ISO embeds the
-              # system closure, so it evaluates system.build.toplevel, which is
-              # where showWarnings sits. Silence it the way the advisory's own
-              # text tells you to.
-              custom.localOverrides.expected = lib.mkForce false;
-
-              # Disable production services in ISO
-              services.ollamaAgentic.enable = lib.mkForce false;
-              custom.dcfCommunityNode.enable = lib.mkForce false;
-              custom.dcfIdentity.enable = lib.mkForce false;
-              services.dcf-tray.enable = lib.mkForce false;
-              networking.firewall.strictEgress.enable = lib.mkForce false;
-              networking.firewall.blocklists.enable = lib.mkForce false;
-              hardware.cpuSecurity.enable = lib.mkForce false;
-              custom.security.hardening.enable = lib.mkForce false;
-              custom.malwareShield.enable = lib.mkForce false;
-              custom.secrets.enable = lib.mkForce false;
-              custom.mcpServers.enable = lib.mkForce false;
-              custom.oligarchyForge.enable = lib.mkForce false;
-              # HydraMesh is a requirement of the INSTALLED system, but its SBCL
-              # (hydramesh-lisp) and Faust/GCC (hydramodem) builds have no place in
-              # the installer image. Drop this mkForce if the ISO must ship them.
-              custom.hydramesh.enable = lib.mkForce false;
-              # configuration.nix (via commonModules) turns custom.nnnvim.enable
-              # on for installed hosts. The installer must not inherit that:
-              # Rule 9, ISO stays light. vim remains in systemPackages.
-              custom.nnnvim.enable = lib.mkForce false;
-              custom.nnnvim.withLsp = lib.mkForce false;
-              # Rule 9 says the ISO stays light *by default*, not merely when a
-              # module's `enable` default happens to be false. Personal apps
-              # (android-mirror udev rules, adbusers, scrcpy) ride a
-              # `custom.desktopFeatures` default — force the whole feature off.
-              custom.desktopFeatures.enablePersonalApps = lib.mkForce false;
-              custom.androidMirror.enable = lib.mkForce false;
-              # Same Rule 9 reading: off by default already, forced anyway so
-              # the installer never carries a tunnel or a secret slot for one.
-              custom.vpn.enable = lib.mkForce false;
-              custom.windscribeApp.enable = lib.mkForce false;
-
-              # fwupd is enabled above for oligarchy-hw-detect, but the weekly
-              # refresh timer phones LVFS the moment the live image nets up.
-              systemd.timers.fwupd-refresh.wantedBy = lib.mkForce [ ];
-
-              boot.supportedFilesystems = lib.mkForce [
-                "btrfs"
-                "reiserfs"
-                "vfat"
-                "f2fs"
-                "xfs"
-                "ntfs"
-                "cifs"
-              ];
-
-              users.users.nixos = {
-                isNormalUser = true;
-                extraGroups = [ "wheel" "networkmanager" "video" "audio" ];
-                initialPassword = "nixos";
-              };
-
-              services.getty.autologinUser = "nixos";
-              services.displayManager.autoLogin = {
-                enable = true;
-                user = "nixos";
-              };
-
-              # sshd runs at boot on every NixOS installer image. With the
-              # published password above and PasswordAuthentication on, anyone
-              # who could reach :22 logged in as a passwordless-sudo wheel
-              # user. The firewall admits :22 on tailscale0 only, so that was
-              # the tailnet, if the live session ever joined it; and NixOS's
-              # default KbdInteractiveAuthentication = true is a second
-              # password path through PAM, so both are off. Keys still work:
-              # put one in ~nixos/.ssh/authorized_keys from the live session.
-              services.openssh = {
-                enable = true;
-                settings = {
-                  PermitRootLogin = "prohibit-password";
-                  PasswordAuthentication = false;
-                  KbdInteractiveAuthentication = false;
-                };
-              };
-
-              documentation.enable = false;
-              documentation.nixos.enable = false;
-
-              # Framework hardware-detect + fwupd firmware-check helper —
-              # run `oligarchy-hw-detect` from a TTY before nixos-install.
-              # oligarchy-adopt ships beside it so the locale round-trip is
-              # available on the installed system without fetching anything:
-              # the user runs it once, after install, before the first switch.
-              # oligarchy-install is the installer from a TTY: the same job the
-              # graphical installer runs (installer/), with flags for answers.
-              environment.systemPackages = [ oligarchyHwDetect oligarchyAdopt oligarchyInstall ];
-              services.fwupd.enable = lib.mkForce true;
-            })
-          ];
+          modules = isoModules;
         };
 
         default = self.packages.${system}.iso;
@@ -1915,7 +1977,7 @@
             distro = "Oligarchy";
             source = self;
             profiles = installerProfiles;
-            defaultProfile = "nixos";
+            defaultProfile = "nixos-generic";
           };
         };
 
@@ -3271,8 +3333,18 @@
         # Six host evaluations, eval-only, hence legacyPackages.
         #   nix build .#platform-contract
         platform-contract = import ./tests/platform/contract.nix {
-          inherit pkgs;
+          inherit pkgs nixpkgs;
           hosts = self.nixosConfigurations;
+          # The live ISO, evaluated exactly as nixos-generators' nixosGenerate
+          # does it (same modules, same specialArgs, plus the install-iso
+          # format module), because the image derivation does not expose its
+          # config.
+          iso = (nixpkgs.lib.nixosSystem {
+            inherit system;
+            specialArgs = builtins.removeAttrs specialArgs [ "archibaldos" ];
+            modules = isoModules ++ [ nixos-generators.nixosModules.install-iso ];
+          }).config;
+          nixosModule = self.nixosModules.default;
         };
 
         # dsp-route-contract — the DSP VM on .#nixos with custom.companions:

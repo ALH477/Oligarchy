@@ -16,6 +16,10 @@ those steps.
    offers `installTargets` from `flake.nix` (Framework 16, Framework 13, Intel,
    Intel + Nvidia, Generic x86_64), plus **Plain NixOS**, which runs upstream's
    unmodified job.
+   The preselected target is Generic x86_64 (`nixos-generic`): the ISO itself is
+   hardware-neutral, and `defaultProfile = "nixos-generic"` in `flake.nix` is the
+   target page's preselection and the job's fallback when no choice was recorded.
+   `oligarchy-install` still requires `--profile`.
 2. **Install step** (`installer/calamares/distroinstall/main.py`):
    - It copies this flake, the ISO's own revision, to `/mnt/etc/nixos`. Any
      existing `/etc/nixos` is moved aside to `/etc/nixos.before-Oligarchy`.

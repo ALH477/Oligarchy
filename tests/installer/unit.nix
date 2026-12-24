@@ -160,5 +160,14 @@ pkgs.runCommand "installer-unit"
         grep -q 'Suggested flake target: nixos (Framework 16 AMD)' "$TMPDIR/hw-fw16/report.txt"
         echo "PASS: oligarchy-hw-detect detects Framework 16 dual AMD GPUs and human report"
 
+        # The installer's default target is the hardware-neutral nixos-generic.
+        grep -q '"default":"nixos-generic"' ${extensions}/etc/calamares/modules/packagechooser-profile.conf \
+          || { echo "FAIL: the target page default is not nixos-generic"; exit 1; }
+        grep -q '"defaultProfile":"nixos-generic"' ${extensions}/etc/calamares/modules/distroinstall.conf \
+          || { echo "FAIL: distroinstall defaultProfile is not nixos-generic"; exit 1; }
+        grep -q '"defaultProfile":"nixos-generic"' ${cli}/libexec/oligarchy-install/distroinstall.json \
+          || { echo "FAIL: oligarchy-install defaultProfile is not nixos-generic"; exit 1; }
+        echo "PASS: the installer default target is nixos-generic (target page, distroinstall, CLI)"
+
         touch $out
   ''

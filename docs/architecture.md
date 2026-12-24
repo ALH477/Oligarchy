@@ -95,7 +95,7 @@ pattern: nixosConfigurations.builder
 (`nixosConfigurations.nixos`), the maintainer's own machine
 (`nixos-asher`, a committed `extendModules` layer on top of `nixos`, see
 below), three more laptops (`nixos-fw13`, `nixos-intel`, `nixos-optimus`)
-and one headless CI build server (`builder`, §5d) — plus the installer ISO
+and one headless CI build server (`builder`, §5d), plus the hardware-neutral `nixos-generic` target for any other x86_64 desktop or laptop — plus the installer ISO
 (`packages.x86_64-linux.iso`).
 <!-- truth:end -->
 
@@ -193,8 +193,10 @@ reads the out-of-repo files that advisory exists to catch.
 | `nixosConfigurations.nixos-fw13` | Framework 13 AMD (iGPU only) |
 | `nixosConfigurations.nixos-intel` | pure Intel iGPU |
 | `nixosConfigurations.nixos-optimus` | Intel iGPU + NVIDIA dGPU (PRIME offload) |
+| `nixosConfigurations.nixos-generic` | any other x86_64 desktop or non-Framework laptop; no board module, `framework = false`, `gpu = "auto"` unless `hosts/installed/platform.json` sets it |
 | `nixosConfigurations.builder` | headless CI build server (`custom.ciBuilder.*`) — see §5d |
-| `packages.x86_64-linux.iso` | install ISO (Calamares-Plasma6 + a reduced module set) |
+| `packages.x86_64-linux.iso` | hardware-neutral install ISO (Calamares-Plasma6 + a reduced module set); default installer target `nixos-generic` |
+| `nixosModules.default` | the shared module stack (`commonModules` + Home Manager) for other flakes; alias `nixosModules.oligarchy`. No hardware file, no board module |
 | `packages.x86_64-linux.default` | alias to `iso` |
 | `packages.x86_64-linux.malwareScan` | build gate — YARA-scan the system closure |
 | `packages.x86_64-linux.mcp-self-audit` | build gate — verify MCP workspace stays socket-free outside `ports-sec` |
@@ -204,7 +206,7 @@ reads the out-of-repo files that advisory exists to catch.
 | `packages.x86_64-linux.test-*` | the five `tests/default.nix` VM suites — packages, NOT checks, so `nix flake check` stays KVM-free |
 | `packages.x86_64-linux.forge-catalog` | build gate — every forge agent still renders a flake that parses |
 | `packages.x86_64-linux.dsp-vm-qcow` | the DSP coprocessor guest image (`qcow-efi`) |
-| `packages.x86_64-linux.oligarchy-hw-detect` | installer-only helper: picks the matching `nixosConfigurations.*` from DMI |
+| `packages.x86_64-linux.oligarchy-hw-detect` | installer helper: picks the matching `nixosConfigurations.*` from DMI, probes CPU/GPU/battery/touchpad, and writes `hosts/installed/platform.json` with `--write-platform` |
 | `checks.x86_64-linux.system` | the full system toplevel — `nix flake check` evaluates AND builds it. Needs no KVM, which is why the VM suites are `packages.test-*` instead |
 | `devShells.default` | `nil` LSP, `nixpkgs-fmt`, qemu, virt-manager, debug tools |
 
@@ -227,7 +229,10 @@ Option namespaces in play:
 ## 4. Installer ISO
 
 Built separately via `nixos-generators` from a *reduced* module set layered
-on the upstream Calamares-Plasma6 installer. Every always-on production
+on the upstream Calamares-Plasma6 installer. The live image is hardware-neutral
+(`isoModules` in `flake.nix`): no Framework board module, `custom.platform.framework = false`,
+`gpu = "auto"`, `ahci` in the initrd and early microcode for AMD and Intel. The
+installer's default target is `nixos-generic`. Every always-on production
 service is force-disabled with `lib.mkForce` so the ISO stays lightweight
 and installable:
 
@@ -244,7 +249,9 @@ also needs a matching disable line.
 
 `nix run .#oligarchy-hw-detect` (also on the ISO's `$PATH` as
 `oligarchy-hw-detect`) identifies Framework 13 vs 16 (or neither) via DMI,
-prints the matching `nixosConfigurations.*` target, and walks
+prints the matching `nixosConfigurations.*` target (`nixos-generic` when it is not a Framework),
+probes CPU vendor, GPUs (with PRIME bus IDs), system battery and touchpad, and with
+`--write-platform <PATH>` writes those as `hosts/installed/platform.json`. Without that flag it walks
 `nixos-generate-config` for the real disk UUIDs the per-host
 `hardware-configuration.nix` stubs need. It also offers to check/apply
 pending Framework BIOS/EC firmware via `fwupdmgr` (LVFS) before install —
@@ -1096,6 +1103,12 @@ claim.**
   config in `hosts/optimus/hardware-configuration.nix`; the dGPU
   stays asleep until `nvidia-offload <cmd>` summons it. `hosts/framework13/`
   and `hosts/intel/` follow the same FILL-IN-UUID stub pattern.
+- `nixos-generic` (`hosts/generic/hardware-configuration.nix`) is the hardware-neutral target: no
+  nixos-hardware board module, `custom.platform.framework = false`, `gpu = "auto"`, nullable
+  `dgpuPciId`/`rocmGfxOverride`, and `ahci` in the initrd. `custom.platform.gpu` also accepts
+  `nvidia`, `amd-nvidia` and `auto`; `formFactor`, `battery` and `touchpad` default to `null`
+  (unspecified). An ISO install of `nixos-generic` can carry `hosts/installed/platform.json`,
+  which `installer/platform.nix` maps onto `custom.platform.*`.
 - Idle power is 5–7 W via `power-profiles-daemon`, `amdgpu` tuning,
   `fw-fanctrl`, and clamshell scripts.
 - The primary account is `custom.user.name` (default `"asher"`,
