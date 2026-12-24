@@ -319,7 +319,7 @@
       services.pipewire = {
         enable = true;
         alsa.enable = true;
-        alsa.support32Bit = true;
+        alsa.support32Bit = pkgs.stdenv.hostPlatform.isx86_64;
         pulse.enable = true;
         jack.enable = true;
 
@@ -692,10 +692,10 @@
       # ──────────────────────────────────────────────────────────────────────────
       boot = {
         # Cross-compilation support — riscv64 added for ArchibaldOS / StarFive JH7110 work
-        binfmt.emulatedSystems = [ "aarch64-linux" "riscv64-linux" ];
+        binfmt.emulatedSystems = builtins.filter (s: s != pkgs.stdenv.hostPlatform.system) [ "aarch64-linux" "riscv64-linux" ];
         loader = {
           systemd-boot.enable = true;
-          efi.canTouchEfiVariables = true;
+          efi.canTouchEfiVariables = lib.mkDefault true;
         };
 
         # GPU (amdgpu.*), CPU pstate (amd_pstate) and Framework USB quirks now come
@@ -1439,7 +1439,7 @@
 
         graphics = {
           enable = true;
-          enable32Bit = true;
+          enable32Bit = pkgs.stdenv.hostPlatform.isx86_64;
           # Vendor-neutral VAAPI/VDPAU bridges. GPU-specific userspace (ROCm for
           # AMD, intel-media-driver for Intel) is added by modules/platform.nix.
           extraPackages = with pkgs; [
@@ -1481,9 +1481,10 @@
           enable = true;
           drivers = with pkgs; [
             gutenprint
-            gutenprintBin
             hplip
             brlaser
+          ] ++ lib.optionals pkgs.stdenv.hostPlatform.isx86_64 [
+            gutenprintBin
           ];
         };
 
@@ -1855,11 +1856,12 @@
         swappy
         hyprshot
         satty
-        gpu-screen-recorder
-        gpu-screen-recorder-gtk
 
         # IceWM backup system
         icewm
+      ] ++ lib.optionals pkgs.stdenv.hostPlatform.isx86_64 [
+        gpu-screen-recorder
+        gpu-screen-recorder-gtk
       ] ++ lib.optionals config.custom.desktopFeatures.enablePersonalApps [
         # `docker` CLI is provided on PATH by virtualisation.docker (docker_29);
         # listing pkgs.docker here pulled the insecure docker_28 default.

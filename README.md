@@ -146,6 +146,7 @@ One flake, five configurations — each forged to dominate its own silicon. No t
 | `nixos-intel`   | `nixos-rebuild switch --flake .#nixos-intel`    | Pure Intel iGPU                          | Ollama on CPU     |
 | `nixos-optimus` | `nixos-rebuild switch --flake .#nixos-optimus`  | Intel iGPU + Nvidia dGPU (PRIME offload) | Ollama + CUDA     |
 | `nixos-generic` | `nixos-rebuild switch --flake .#nixos-generic`  | Any other x86_64 desktop or laptop (AMD, Intel, Nvidia) | Detected at install |
+| `nixos-asahi`   | `nixos-rebuild switch --flake .#nixos-asahi`    | Apple Silicon Mac (M1/M2/M3, `aarch64-linux` / Asahi — see [`docs/asahi.md`](docs/asahi.md)) | Ollama on CPU |
 
 Flip one knob — `custom.platform.{gpu,cpu,framework,hasDgpu}` — and the flake re-forges the GPU stack, kernel modules, power policy, and AI acceleration to match. The Nvidia dGPU stays asleep until you summon it for war (`nvidia-offload <cmd>`); CUDA wakes it for the local AI stack. Fill in your disks (and, for Optimus, your PCI bus ids) in `hosts/<target>/hardware-configuration.nix`.
 

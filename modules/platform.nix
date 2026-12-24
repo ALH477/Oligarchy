@@ -27,13 +27,14 @@ in
         "nvidia" # desktop Nvidia driving the display
         "amd-nvidia" # AMD iGPU/CPU + Nvidia dGPU, PRIME render offload
         "auto" # unknown/unsupported GPU: modesetting only, no vendor stack
+        "apple" # Apple Silicon (Asahi AGX / Mesa via nixos-apple-silicon)
       ];
       default = "amd";
       description = "Primary GPU stack to configure.";
     };
 
     cpu = mkOption {
-      type = types.enum [ "amd" "intel" ];
+      type = types.enum [ "amd" "intel" "apple" ];
       default = "amd";
       description = "CPU vendor (selects pstate/thermal policy).";
     };
@@ -351,6 +352,12 @@ in
     # Modesetting/Mesa only; no vendor kernel params or AI acceleration.
     (mkIf (cfg.gpu == "auto") {
       hardware.graphics.enable = true;
+      services.ollamaAgentic.acceleration = mkDefault null; # CPU inference
+    })
+
+    # ── GPU: Apple Silicon (Asahi Linux) ─────────────────────────────────────
+    # Graphics and Mesa AGX stack are configured by nixos-apple-silicon.
+    (mkIf (cfg.gpu == "apple") {
       services.ollamaAgentic.acceleration = mkDefault null; # CPU inference
     })
 

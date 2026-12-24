@@ -61,7 +61,8 @@ let
       since nixpkgs has no generic auto-tracking LTS alias) or switch
       affected hosts/personas off "lts" until it's updated.
     ''
-    ++ lib.optional (cfg.variant == "lts"
+    ++ lib.optional
+      (cfg.variant == "lts"
       && nixpkgsPinDate >= kernelEolApproachingCutoff
       && nixpkgsPinDate < kernelEolPassedCutoff) ''
       custom.kernel.variant = "lts" is pinned to pkgs.linuxPackages_6_12
@@ -147,12 +148,13 @@ let
     "cachyos-bore" = pkgs.linuxPackagesFor cachyos-kernel;
   };
 
-  selectedKernel = kernelPackagesMap.${cfg.variant};
+  selectedKernel = kernelPackagesMap.${cfg.variant} or null;
 
-in {
+in
+{
   options.custom.kernel = {
     variant = lib.mkOption {
-      type = lib.types.enum [ "zen" "cachyos" "cachyos-lto" "cachyos-bore" "xanmod" "latest" "lts" ];
+      type = lib.types.enum [ "zen" "cachyos" "cachyos-lto" "cachyos-bore" "xanmod" "latest" "lts" "asahi" ];
       default = "zen";
       description = ''
         Kernel package set.
@@ -192,7 +194,8 @@ in {
     # ───────────────────────────────────────────────────────────────────────
     # Apply Kernel
     # ───────────────────────────────────────────────────────────────────────
-    boot.kernelPackages = lib.mkForce selectedKernel;
+    # On "asahi", nixos-apple-silicon owns boot.kernelPackages (linux-asahi).
+    boot.kernelPackages = lib.mkIf (cfg.variant != "asahi") (lib.mkForce selectedKernel);
 
     # KVM modules live per-host in hardware-configuration.nix (kvm-amd on the
     # AMD host, kvm-intel on the Intel/Optimus hosts). Thermal policy lives in

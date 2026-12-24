@@ -5,7 +5,7 @@
     # ══════════════════════════════════════════════════════════════════════════
     # Fonts
     # ══════════════════════════════════════════════════════════════════════════
-    [ 
+    [
       jetbrains-mono
       nerd-fonts.jetbrains-mono
       font-awesome
@@ -22,14 +22,24 @@
     # ══════════════════════════════════════════════════════════════════════════
     # Command Line Utils
     # ══════════════════════════════════════════════════════════════════════════
-    [ 
-      grim slurp swappy              # Screenshots
-      cliphist wl-clipboard          # Clipboard
-      jq ripgrep fd eza bat fzf      # CLI tools
-      libnotify wtype                # Notifications & typing
-      wlr-randr xdg-utils            # Wayland utilities
-      swayosd                        # On-screen display for volume/brightness
-      lm_sensors                     # Hardware monitoring
+    [
+      grim
+      slurp
+      swappy # Screenshots
+      cliphist
+      wl-clipboard # Clipboard
+      jq
+      ripgrep
+      fd
+      eza
+      bat
+      fzf # CLI tools
+      libnotify
+      wtype # Notifications & typing
+      wlr-randr
+      xdg-utils # Wayland utilities
+      swayosd # On-screen display for volume/brightness
+      lm_sensors # Hardware monitoring
     ]
 
     # ══════════════════════════════════════════════════════════════════════════
@@ -42,15 +52,15 @@
     # UI - Launchers & Menus
     # ══════════════════════════════════════════════════════════════════════════
     [ wofi wlogout ]
-    
+
     # ══════════════════════════════════════════════════════════════════════════
     # Qt/KDE Theming
     # ══════════════════════════════════════════════════════════════════════════
     [
-      libsForQt5.qt5ct                     # Qt5 config tool
-      kdePackages.qt6ct                   # Qt6 config tool
-      libsForQt5.qtstyleplugin-kvantum    # Qt5 Kvantum theme
-      kdePackages.qtstyleplugin-kvantum   # Qt6 Kvantum theme
+      libsForQt5.qt5ct # Qt5 config tool
+      kdePackages.qt6ct # Qt6 config tool
+      libsForQt5.qtstyleplugin-kvantum # Qt5 Kvantum theme
+      kdePackages.qtstyleplugin-kvantum # Qt6 Kvantum theme
       papirus-icon-theme
       bibata-cursors
       # adwaita-qt / adwaita-qt6 removed: abandoned upstream, marked broken /
@@ -76,7 +86,7 @@
     ])
 
     # Development Tools (conditional)
-    (lib.optionals (features.enableDev or false) [ 
+    (lib.optionals (features.enableDev or false) [
       vscode-fhs
       obsidian
       git
@@ -84,47 +94,47 @@
       lazygit
       btop
     ])
-    
+
     # Gaming (conditional)
-    (lib.optionals (features.enableGaming or false) [ 
+    (lib.optionals (features.enableGaming or false) [
       steam
-      gamescope           # Micro-compositor for games
-      mangohud            # Performance overlay
-      gamemode            # CPU/GPU optimization daemon
-      lutris              # Game launcher
-      wine-staging        # Wine with gaming patches
-      winetricks          # Wine helper
-      protontricks        # Proton helper
-      dxvk                # DirectX to Vulkan
-      vkd3d-proton        # DirectX 12 to Vulkan
+      gamescope # Micro-compositor for games
+      mangohud # Performance overlay
+      gamemode # CPU/GPU optimization daemon
+      lutris # Game launcher
+      wine-staging # Wine with gaming patches
+      winetricks # Wine helper
+      protontricks # Proton helper
+      dxvk # DirectX to Vulkan
+      vkd3d-proton # DirectX 12 to Vulkan
     ])
 
     # ══════════════════════════════════════════════════════════════════════════
     # Media & Audio
     # ══════════════════════════════════════════════════════════════════════════
-    [ 
+    [
       wireplumber
       pavucontrol
       playerctl
       easyeffects
       helvum
-      gpu-screen-recorder
       imagemagick
       ffmpeg
       gnome-keyring
     ]
+    (lib.optional pkgs.stdenv.hostPlatform.isx86_64 pkgs.gpu-screen-recorder)
     (lib.optional (features.hasBacklight or false) brightnessctl)
 
     # ══════════════════════════════════════════════════════════════════════════
     # XWayland & X11 Compatibility
     # ══════════════════════════════════════════════════════════════════════════
-    [ 
-      xorg.xrandr          # XWayland display config
-      xorg.xprop           # Window properties
-      xorg.xdpyinfo        # Display info
-      xorg.xhost           # X server access control
-      xclip                # X11 clipboard (for legacy apps)
-      xsel                 # X11 selections
+    [
+      xorg.xrandr # XWayland display config
+      xorg.xprop # Window properties
+      xorg.xdpyinfo # Display info
+      xorg.xhost # X server access control
+      xclip # X11 clipboard (for legacy apps)
+      xsel # X11 selections
     ]
   ];
 
@@ -142,7 +152,7 @@
       music = "${config.home.homeDirectory}/Music";
       pictures = "${config.home.homeDirectory}/Pictures";
       videos = "${config.home.homeDirectory}/Videos";
-      extraConfig = { 
+      extraConfig = {
         XDG_SCREENSHOTS_DIR = "${config.home.homeDirectory}/Pictures/Screenshots";
       };
     };

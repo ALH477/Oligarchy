@@ -18,6 +18,12 @@
     # Hardware support
     nixos-hardware.url = "github:NixOS/nixos-hardware";
 
+    # Apple Silicon / Asahi Linux support (M1/M2/M3 Macs, aarch64-linux)
+    nixos-apple-silicon = {
+      url = "github:tpwrules/nixos-apple-silicon";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Custom modules
     # Vendored + patched locally: upstream's update script is `set -e` +
     # `pipefail` and dies on `grep ":"` exit-1 whenever the feed has no IPv6
@@ -359,6 +365,7 @@
     , chaotic
     , determinate
     , nixos-hardware
+    , nixos-apple-silicon
     , demod-ip-blocker
     , demod-talk
     , minecraft
@@ -710,10 +717,20 @@
         };
       };
 
-      mkHost = hostModules: nixpkgs.lib.nixosSystem {
-        inherit system specialArgs;
-        modules = commonModules ++ [ hmModule ] ++ hostModules;
+      # Architecture-aware host builder: x86_64-linux keeps the exact
+      # commonModules list (including chaotic-nyx); aarch64-linux drops
+      # chaotic.nixosModules.default (x86_64 CachyOS kernels/overlays).
+      commonModulesFor = hostSystem:
+        if hostSystem == "x86_64-linux" then commonModules
+        else builtins.filter (m: m != chaotic.nixosModules.default) commonModules;
+
+      mkHostFor = hostSystem: hostModules: nixpkgs.lib.nixosSystem {
+        system = hostSystem;
+        inherit specialArgs;
+        modules = (commonModulesFor hostSystem) ++ [ hmModule ] ++ hostModules;
       };
+
+      mkHost = mkHostFor system;
 
       # Installer-only helper: detects Framework 13 vs 16 (or neither) via DMI,
       # suggests the matching `nixosConfigurations.*` target, walks through
@@ -989,9 +1006,50 @@
             }
           ];
         };
+
+        nixos-asahi = {
+          system = "aarch64-linux";
+          name = "Apple Silicon Mac (Asahi Linux / aarch64)";
+          description = "Apple Silicon Mac (M1 / M2 / M3) via tpwrules/nixos-apple-silicon. Requires the macOS Asahi stub (m1n1 + U-Boot) installed first.";
+          board = [
+            nixos-apple-silicon.nixosModules.apple-silicon-support
+          ];
+          hardware = ./hosts/asahi/hardware-configuration.nix;
+          hostName = "nixos-asahi";
+          modules = [
+            {
+              boot.loader.efi.canTouchEfiVariables = nixpkgs.lib.mkForce false;
+              hardware.asahi = {
+                enable = true;
+                extractPeripheralFirmware = nixpkgs.lib.mkDefault true;
+                peripheralFirmwareDirectory = nixpkgs.lib.mkDefault null;
+                setupAsahiSound = nixpkgs.lib.mkDefault true;
+                # Apple Video Decoder firmware (avd-fw) landed in nixpkgs after 25.11;
+                # flip to true once nixpkgs is bumped past 25.11.
+                avd.enable = nixpkgs.lib.mkDefault false;
+              };
+              custom.kernel.variant = "asahi";
+              custom.platform = {
+                gpu = nixpkgs.lib.mkDefault "apple";
+                cpu = "apple";
+                framework = false;
+                frameworkModel = null;
+                hasDgpu = false;
+                dgpuPciId = null;
+                rocmGfxOverride = null;
+                bootIntroResolution = "1920x1080";
+                disablePcieAspm = false;
+                threadIrqs = false;
+                fingerprint = false;
+                lidSwitchAction = nixpkgs.lib.mkDefault "suspend";
+              };
+              custom.swap.fileSizeMiB = nixpkgs.lib.mkDefault null;
+            }
+          ];
+        };
       };
 
-      mkTarget = t: mkHost (t.board ++ [ t.hardware { networking.hostName = t.hostName; } ] ++ t.modules);
+      mkTarget = t: mkHostFor (t.system or system) (t.board ++ [ t.hardware { networking.hostName = t.hostName; } ] ++ t.modules);
 
       # A machine the ISO's installer put on a disk. `dir` holds what it wrote:
       # install.json (the target and the user's answers) and
@@ -1010,7 +1068,7 @@
           hasPlatform = builtins.pathExists platformPath;
           platform = if hasPlatform then builtins.fromJSON (builtins.readFile platformPath) else null;
         in
-        mkHost (target.board
+        mkHostFor (target.system or system) (target.board
           ++ [ (dir + "/hardware-configuration.nix") (import ./installer/installed.nix { inherit install; }) ]
           ++ target.modules
           ++ lib.optional hasPlatform (import ./installer/platform.nix { inherit platform profile; })
@@ -1202,6 +1260,133 @@
         })
       ];
 
+      # Apple Silicon / Asahi ARM64 live installer ISO modules.
+      # Built natively on aarch64-linux (e.g. GitHub Actions ubuntu-24.04-arm).
+      asahiInstallerProfiles = map
+        (id: { inherit id; inherit (installTargets.${id}) name description; })
+        [ "nixos-asahi" ];
+
+      asahiIsoModules = (commonModulesFor "aarch64-linux") ++ [
+        nixos-apple-silicon.nixosModules.apple-silicon-support
+        {
+          boot.loader.efi.canTouchEfiVariables = nixpkgs.lib.mkForce false;
+          hardware.asahi = {
+            enable = true;
+            extractPeripheralFirmware = true;
+            peripheralFirmwareDirectory = null;
+            setupAsahiSound = true;
+            avd.enable = nixpkgs.lib.mkDefault false;
+          };
+          custom.kernel.variant = "asahi";
+          custom.platform = {
+            gpu = "apple";
+            cpu = "apple";
+            framework = false;
+            frameworkModel = null;
+            hasDgpu = false;
+            dgpuPciId = null;
+            rocmGfxOverride = null;
+            bootIntroResolution = "1920x1080";
+            disablePcieAspm = false;
+            threadIrqs = false;
+            fingerprint = false;
+          };
+        }
+
+        "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-graphical-calamares-plasma6.nix"
+
+        (import ./installer/iso.nix {
+          distro = "Oligarchy";
+          source = self;
+          profiles = asahiInstallerProfiles;
+          defaultProfile = "nixos-asahi";
+        })
+
+        ({ lib, pkgs, ... }:
+          let
+            asahiAdopt = pkgs.callPackage ./modules/locale/adopt.nix { };
+            asahiInstall = pkgs.callPackage ./installer/cli.nix {
+              distro = "Oligarchy";
+              source = self;
+              profiles = asahiInstallerProfiles;
+              defaultProfile = "nixos-asahi";
+            };
+          in
+          {
+            networking.hostName = "oligarchy-asahi-iso";
+            nixpkgs.hostPlatform = lib.mkDefault "aarch64-linux";
+            services.displayManager.sddm.enable = lib.mkForce true;
+            services.displayManager.sddm.wayland.enable = lib.mkForce true;
+            services.desktopManager.plasma6.enable = lib.mkForce true;
+            services.greetd.enable = lib.mkForce false;
+
+            custom.localOverrides.expected = lib.mkForce false;
+
+            # Disable production services in ISO (mirrors x86_64 isoModules)
+            services.ollamaAgentic.enable = lib.mkForce false;
+            custom.dcfCommunityNode.enable = lib.mkForce false;
+            custom.dcfIdentity.enable = lib.mkForce false;
+            services.dcf-tray.enable = lib.mkForce false;
+            networking.firewall.strictEgress.enable = lib.mkForce false;
+            networking.firewall.blocklists.enable = lib.mkForce false;
+            hardware.cpuSecurity.enable = lib.mkForce false;
+            custom.security.hardening.enable = lib.mkForce false;
+            custom.malwareShield.enable = lib.mkForce false;
+            custom.secrets.enable = lib.mkForce false;
+            custom.mcpServers.enable = lib.mkForce false;
+            custom.oligarchyForge.enable = lib.mkForce false;
+            custom.hydramesh.enable = lib.mkForce false;
+            custom.nnnvim.enable = lib.mkForce false;
+            custom.nnnvim.withLsp = lib.mkForce false;
+            custom.desktopFeatures.enablePersonalApps = lib.mkForce false;
+            custom.androidMirror.enable = lib.mkForce false;
+            custom.vpn.enable = lib.mkForce false;
+            custom.windscribeApp.enable = lib.mkForce false;
+            systemd.timers.fwupd-refresh.wantedBy = lib.mkForce [ ];
+
+            # Exclude ZFS so linux-asahi never trips on out-of-tree ZFS modules.
+            boot.supportedFilesystems = lib.mkForce [
+              "btrfs"
+              "vfat"
+              "f2fs"
+              "xfs"
+              "ntfs"
+              "cifs"
+            ];
+
+            # Avoid warning on non-ideal mdadm config in live images
+            boot.swraid.mdadmConf = ''
+              PROGRAM ${pkgs.coreutils}/bin/true
+            '';
+
+            users.users.nixos = {
+              isNormalUser = true;
+              extraGroups = [ "wheel" "networkmanager" "video" "audio" ];
+              initialPassword = "nixos";
+            };
+
+            services.getty.autologinUser = "nixos";
+            services.displayManager.autoLogin = {
+              enable = true;
+              user = "nixos";
+            };
+
+            services.openssh = {
+              enable = true;
+              settings = {
+                PermitRootLogin = "prohibit-password";
+                PasswordAuthentication = false;
+                KbdInteractiveAuthentication = false;
+              };
+            };
+
+            documentation.enable = false;
+            documentation.nixos.enable = false;
+
+            environment.systemPackages = [ asahiAdopt asahiInstall ];
+          })
+      ];
+
     in
     {
       # ════════════════════════════════════════════════════════════════════════
@@ -1280,6 +1465,9 @@
 
       # Generic x86_64 desktop or non-Framework laptop — hardware-neutral.
       nixosConfigurations.nixos-generic = mkTarget installTargets.nixos-generic;
+
+      # Apple Silicon Mac (M1 / M2 / M3 — aarch64-linux via nixos-apple-silicon).
+      nixosConfigurations.nixos-asahi = mkTarget installTargets.nixos-asahi;
 
       # ════════════════════════════════════════════════════════════════════════
       # Headless CI build server (custom.ciBuilder).
@@ -3347,6 +3535,17 @@
       #
       # Run on demand:  nix build .#locale-contract
       # ════════════════════════════════════════════════════════════════════════
+      packages."aarch64-linux" = {
+        iso = nixos-generators.nixosGenerate {
+          system = "aarch64-linux";
+          format = "install-iso";
+          specialArgs = builtins.removeAttrs specialArgs [ "archibaldos" ];
+          modules = asahiIsoModules;
+        };
+
+        default = self.packages."aarch64-linux".iso;
+      };
+
       legacyPackages.${system} = {
         # installer-contract — what the installer writes becomes the target
         # the user picked, under THEIR identity: host name, account, locale in
@@ -3367,6 +3566,21 @@
         demod-contract = import ./tests/demod/contract.nix {
           inherit pkgs mkInstalled;
           hosts = self.nixosConfigurations;
+        };
+
+        # asahi-contract — Apple Silicon / Asahi Linux (aarch64-linux) host and
+        # ARM64 live installer ISO evaluation contract (eval-only).
+        #   nix build .#asahi-contract
+        asahi-contract = import ./tests/asahi/contract.nix {
+          inherit pkgs;
+          host = self.nixosConfigurations.nixos-asahi;
+          iso = (nixpkgs.lib.nixosSystem {
+            system = "aarch64-linux";
+            specialArgs = builtins.removeAttrs specialArgs [ "archibaldos" ];
+            modules = asahiIsoModules ++ [ nixos-generators.nixosModules.install-iso ];
+          }).config;
+          isoDrvPath = self.packages."aarch64-linux".iso.drvPath;
+          installerProfiles = asahiInstallerProfiles;
         };
 
         platform-contract = import ./tests/platform/contract.nix {
