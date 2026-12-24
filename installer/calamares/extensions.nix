@@ -28,6 +28,7 @@
 , defaultProfile
 , flakeAttr ? "installed"
 , hostDir ? "hosts/installed"
+, prepareHook ? null     # optional [ command arg ... ]; see distroinstall/main.py
 }:
 
 let
@@ -54,6 +55,11 @@ let
   jobConf = {
     inherit distro flakeAttr hostDir defaultProfile;
     source = "${source}";
+    # Left out entirely when unset, so the configuration of a distribution
+    # without a hook is what it was.
+  } // lib.optionalAttrs (prepareHook != null) {
+    inherit prepareHook;
+  } // {
     profileKey = "packagechooser_profile";
     plainProfile = plain.id;
     profiles = map (p: p.id) profiles;

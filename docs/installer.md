@@ -80,10 +80,33 @@ When `hosts/installed/platform.json` (schema 1) is present, `mkInstalled`
 imports `installer/platform.nix` after `target.modules` and before
 `hosts/installed/local.nix`, so detected hardware settings override the generic
 target's defaults while owner edits in `hosts/installed/local.nix` still win
-without `lib.mkForce`. Because the vendored ArchibaldOS installer files stay
-byte-identical with upstream, an upstream ArchibaldOS post-install hook is
-planned to invoke `oligarchy-hw-detect --write-platform` automatically during
-both graphical Calamares and CLI installs.
+without `lib.mkForce`.
+
+Both installers now write it automatically. The vendored `distroinstall` job
+(shared by the graphical Calamares installer and `oligarchy-install`) has an
+optional `prepareHook`, a command given as a list of arguments. Oligarchy sets
+it in `flake.nix` (`installerPrepareHook`) to
+`oligarchy-hw-detect --write-platform {installedDir}/platform.json`, using the
+absolute store path of `oligarchy-hw-detect`. The job runs it after
+`hosts/installed/hardware-configuration.nix` and `install.json` are written and
+before `nixos-install --flake …#installed`, so `platform.json` is in place when
+the installed system is first evaluated. `{installedDir}` becomes
+`<root>/etc/nixos/hosts/installed`. If the hook fails, the install stops before
+`nixos-install` and shows the hook's output. The hook runs for every target;
+only `nixos-generic` reads `platform.json`, the other targets ignore it.
+"Plain NixOS" uses upstream's job and never runs the hook.
+
+The vendored installer files stay byte-identical with ArchibaldOS, where
+`prepareHook` is a distribution-neutral option that ArchibaldOS itself leaves
+unset.
+
+After a hardware change (a new GPU, for example), re-run it by hand on the
+installed system and rebuild:
+
+```bash truth:ignore
+sudo oligarchy-hw-detect --write-platform /etc/nixos/hosts/installed/platform.json
+sudo nixos-rebuild switch --flake /etc/nixos#installed
+```
 
 ## From a TTY: `oligarchy-install`
 
@@ -110,7 +133,7 @@ still works.
 
 | gate | what it does | cost |
 |---|---|---|
-| `.#installer-unit` | Runs the job's 9 unit tests against this nixpkgs' real upstream job, checks the generated `settings.conf`, the drift guard, `oligarchy-install --dry-run`, and `oligarchy-hw-detect --write-platform` against fake sysfs/proc/lspci fixtures (desktop NVIDIA, AMD+NVIDIA laptop with hex bus ID, Framework 16). | seconds |
+| `.#installer-unit` | Runs the job's 16 unit tests against this nixpkgs' real upstream job (7 of them for the `prepareHook`), checks the generated `settings.conf`, the drift guard, `oligarchy-install --dry-run`, that both installers' configuration sets `prepareHook` to `oligarchy-hw-detect --write-platform`, and `oligarchy-hw-detect --write-platform` against fake sysfs/proc/lspci fixtures (desktop NVIDIA, AMD+NVIDIA laptop with hex bus ID, Framework 16). | seconds |
 | `.#installer-contract` | Evaluates the Framework 16, Intel, and `nixos-generic` fixtures (NVIDIA desktop with `local.nix`, AMD+NVIDIA laptop, no `platform.json`, and bad schema). Asserts target, identity, locale, boot loader, LUKS, `platform.json` mapping, and `local.nix` override precedence. | seven system evaluations; `legacyPackages` |
 
 ## Not verified

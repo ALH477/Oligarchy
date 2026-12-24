@@ -169,5 +169,14 @@ pkgs.runCommand "installer-unit"
           || { echo "FAIL: oligarchy-install defaultProfile is not nixos-generic"; exit 1; }
         echo "PASS: the installer default target is nixos-generic (target page, distroinstall, CLI)"
 
+        # prepareHook (vendored distroinstall): both installers run
+        # oligarchy-hw-detect --write-platform <hosts/installed>/platform.json
+        # after hosts/installed/ is written and before nixos-install.
+        want=$(python3 -c 'import json,sys; print(json.dumps({"prepareHook": [sys.argv[1] + "/bin/oligarchy-hw-detect", "--write-platform", "{installedDir}/platform.json"]}, separators=(",", ":"))[1:-1])' ${hwDetect})
+        grep -qF "$want" ${extensions}/etc/calamares/modules/distroinstall.conf           || { echo "FAIL: distroinstall.conf prepareHook is not oligarchy-hw-detect --write-platform {installedDir}/platform.json"; cat ${extensions}/etc/calamares/modules/distroinstall.conf; exit 1; }
+        grep -qF "$want" ${cli}/libexec/oligarchy-install/distroinstall.json           || { echo "FAIL: oligarchy-install distroinstall.json prepareHook is not oligarchy-hw-detect --write-platform {installedDir}/platform.json"; cat ${cli}/libexec/oligarchy-install/distroinstall.json; exit 1; }
+        test -x ${hwDetect}/bin/oligarchy-hw-detect
+        echo "PASS: Calamares and oligarchy-install run oligarchy-hw-detect --write-platform as prepareHook"
+
         touch $out
   ''

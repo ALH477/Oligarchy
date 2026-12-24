@@ -1024,11 +1024,23 @@
       installerProfiles = map
         (id: { inherit id; inherit (installTargets.${id}) name description; })
         [ "nixos" "nixos-fw13" "nixos-intel" "nixos-optimus" "nixos-generic" ];
+      # The installer's prepare hook (vendored distroinstall, `prepareHook`):
+      # after hosts/installed/{hardware-configuration.nix,install.json} are
+      # written and before nixos-install, it records the machine's hardware
+      # in hosts/installed/platform.json, which installer/platform.nix maps
+      # onto custom.platform.* for the nixos-generic target. An absolute
+      # store path, so it does not depend on PATH. Both installers get it.
+      installerPrepareHook = [
+        "${oligarchyHwDetect}/bin/oligarchy-hw-detect"
+        "--write-platform"
+        "{installedDir}/platform.json"
+      ];
       oligarchyInstall = pkgs.callPackage ./installer/cli.nix {
         distro = "Oligarchy";
         source = self;
         profiles = installerProfiles;
         defaultProfile = "nixos-generic";
+        prepareHook = installerPrepareHook;
       };
 
       # The live ISO's modules, named so tests/platform/contract.nix can
@@ -1080,6 +1092,7 @@
           source = self;
           profiles = installerProfiles;
           defaultProfile = "nixos-generic";
+          prepareHook = installerPrepareHook;
         })
 
         ({ lib, ... }: {
@@ -1978,6 +1991,7 @@
             source = self;
             profiles = installerProfiles;
             defaultProfile = "nixos-generic";
+            prepareHook = installerPrepareHook;
           };
         };
 
