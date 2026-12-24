@@ -38,9 +38,16 @@ let
   # home/flake.nix -- the same fallback custom.platform / custom.session /
   # custom.vpn already use at every hop.
   userTerminal = osConfig.custom.terminal.user.package.meta.mainProgram or "kitty";
+  platform = osConfig.custom.platform or { };
   features = {
-    hasBattery = true;
-    hasTouchpad = true;
+    hasBattery =
+      if (platform.battery or null) != null
+      then platform.battery
+      else true;
+    hasTouchpad =
+      if (platform.touchpad or null) != null
+      then platform.touchpad
+      else true;
     hasBacklight = true;
     hasBluetooth = true;
     enableDev = desktopFeatures.enableDev or false;

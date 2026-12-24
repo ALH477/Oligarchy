@@ -141,9 +141,10 @@ let
 
   # ── Runtime env ────────────────────────────────────────────────────────────
   serviceEnv =
-    optionalAttrs (cfg.backend == "rocm" && cfg.visibleDevices != null) {
-      ROCR_VISIBLE_DEVICES = cfg.visibleDevices;
-    }
+    optionalAttrs (cfg.backend == "rocm" && cfg.visibleDevices != null)
+      {
+        ROCR_VISIBLE_DEVICES = cfg.visibleDevices;
+      }
     // optionalAttrs (cfg.backend == "rocm") {
       # Keep HIP's scratch/cache off the (91 %-full) root filesystem.
       HIP_VISIBLE_DEVICES_FORCE = "0";
@@ -181,346 +182,346 @@ let
   # (modules/agentic-local-ai.nix). That shape is what keeps the MCP surface
   # to ONE allowlist entry — see modules/mcp-servers/crates/core/src/allowlist.rs.
   llamactl = pkgs.writeShellScriptBin "llamactl" ''
-    #!/usr/bin/env bash
-    set -euo pipefail
+        #!/usr/bin/env bash
+        set -euo pipefail
 
-    RED='\033[0;31m'
-    GREEN='\033[0;32m'
-    YELLOW='\033[1;33m'
-    BLUE='\033[0;34m'
-    CYAN='\033[0;36m'
-    NC='\033[0m'
+        RED='\033[0;31m'
+        GREEN='\033[0;32m'
+        YELLOW='\033[1;33m'
+        BLUE='\033[0;34m'
+        CYAN='\033[0;36m'
+        NC='\033[0m'
 
-    error() { echo -e "''${RED}[ERROR]''${NC} $*" >&2; }
-    success() { echo -e "''${GREEN}[OK]''${NC} $*"; }
-    warn() { echo -e "''${YELLOW}[WARN]''${NC} $*"; }
-    info() { echo -e "''${BLUE}[INFO]''${NC} $*"; }
+        error() { echo -e "''${RED}[ERROR]''${NC} $*" >&2; }
+        success() { echo -e "''${GREEN}[OK]''${NC} $*"; }
+        warn() { echo -e "''${YELLOW}[WARN]''${NC} $*"; }
+        info() { echo -e "''${BLUE}[INFO]''${NC} $*"; }
 
-    UNIT=llama-server.service
-    STORE="${cfg.storePath}"
-    PROFILES_DIR="${profileFiles}"
-    ACTIVE="${paths.activeProfile}"
-    ENDPOINT="http://${cfg.network.bindAddress}:${toString cfg.network.port}"
-    MODEL_PATHS=(${concatMapStringsSep " " (p: ''"${p}"'') cfg.modelPaths})
-    OLLAMA_ROOT="${cfg.ollamaModelsPath}"
+        UNIT=llama-server.service
+        STORE="${cfg.storePath}"
+        PROFILES_DIR="${profileFiles}"
+        ACTIVE="${paths.activeProfile}"
+        ENDPOINT="http://${cfg.network.bindAddress}:${toString cfg.network.port}"
+        MODEL_PATHS=(${concatMapStringsSep " " (p: ''"${p}"'') cfg.modelPaths})
+        OLLAMA_ROOT="${cfg.ollamaModelsPath}"
 
-    ensure_dirs() {
-      for d in "''${MODEL_PATHS[@]}" "${paths.imported}" "${paths.unified}" "$STORE/hf-cache"; do
-        mkdir -p "$d" 2>/dev/null || true
-      done
-    }
-
-    list_profiles() {
-      for f in "$PROFILES_DIR"/*.args; do
-        [ -e "$f" ] || continue
-        basename "$f" .args
-      done
-    }
-
-    require_profile() {
-      local want="$1"
-      if [ ! -r "$PROFILES_DIR/''${want}.args" ]; then
-        error "Unknown profile: $want"
-        echo "Available:"; list_profiles | sed 's/^/  /'
-        exit 1
-      fi
-    }
-
-    # A model resident in the Ollama container and a model resident here cannot
-    # both fit in 8 GB of VRAM. Warn loudly; do not decide for the user.
-    preflight_vram() {
-      if command -v ollama >/dev/null 2>&1; then
-        local running
-        running="$(ollama ps 2>/dev/null | tail -n +2 || true)"
-        if [ -n "$running" ]; then
-          warn "Ollama currently has a model resident — it is holding dGPU VRAM:"
-          echo "$running" | sed 's/^/    /'
-          warn "Free it with:  ai-stack stop"
-        fi
-      fi
-    }
-
-    case "''${1:-help}" in
-      start|up)
-        PROFILE="''${2:-${cfg.defaultProfile}}"
-        require_profile "$PROFILE"
-        ensure_dirs
-        preflight_vram
-        echo "$PROFILE" | ''${SUDO:-sudo} tee "$ACTIVE" >/dev/null
-        ''${SUDO:-sudo} systemctl restart "$UNIT"
-        success "llama-server starting with profile '$PROFILE'"
-        info "Endpoint: $ENDPOINT  (OpenAI-compatible at $ENDPOINT/v1)"
-        info "Follow the load with: llamactl logs -f"
-        ;;
-
-      stop|down)
-        ''${SUDO:-sudo} systemctl stop "$UNIT"
-        success "llama-server stopped"
-        ;;
-
-      restart)
-        ''${SUDO:-sudo} systemctl restart "$UNIT"
-        success "llama-server restarted"
-        ;;
-
-      status)
-        echo -e "''${CYAN}=== llama.cpp ===''${NC}"
-        echo "Backend:        ${cfg.backend}"
-        echo "Package:        ${llamaPackage}"
-        echo "Endpoint:       $ENDPOINT"
-        echo "Default device: ${if cfg.defaultDevice == null then "(auto)" else cfg.defaultDevice}"
-        echo "Store:          $STORE"
-        if [ -r "$ACTIVE" ]; then
-          echo "Active profile: $(cat "$ACTIVE")"
-        else
-          echo "Active profile: ${cfg.defaultProfile} (default)"
-        fi
-        echo ""
-        systemctl status "$UNIT" --no-pager --lines 0 || true
-        echo ""
-        echo -e "''${CYAN}=== Health ===''${NC}"
-        curl -fsS --max-time 3 "$ENDPOINT/health" 2>/dev/null || echo "(not responding)"
-        echo ""
-        ;;
-
-      health)
-        curl -fsS --max-time 5 "$ENDPOINT/health" || { error "no response from $ENDPOINT"; exit 1; }
-        echo ""
-        ;;
-
-      logs)
-        shift || true
-        journalctl -u "$UNIT" --no-pager -n 200 "$@"
-        ;;
-
-      profiles)
-        echo -e "''${CYAN}=== Profiles ===''${NC}"
-        for name in $(list_profiles); do
-          echo -e "''${GREEN}$name''${NC}"
-          sed 's/^/    /' "$PROFILES_DIR/''${name}.args" | paste -sd' ' - | fold -s -w 100 | sed 's/^/    /'
-        done
-        ;;
-
-      models)
-        ensure_dirs
-        echo -e "''${CYAN}=== GGUF models ===''${NC}"
-        for d in "''${MODEL_PATHS[@]}" "${paths.imported}" "${paths.unified}"; do
-          [ -d "$d" ] || continue
-          echo -e "''${BLUE}$d''${NC}"
-          find "$d" -maxdepth 2 \( -name '*.gguf' -o -type l \) -printf '    %f\t%s\n' 2>/dev/null \
-            | numfmt --to=iec --field=2 --invalid=ignore || true
-        done
-        ;;
-
-      devices)
-        ${llamaPackage}/bin/llama-server --list-devices
-        ;;
-
-      pull)
-        # Direct HF download into the store. Set HF_TOKEN for gated repos.
-        REPO="''${2:-}"; FILE="''${3:-}"
-        if [ -z "$REPO" ]; then
-          error "usage: llamactl pull <hf-repo> [file.gguf]"
-          echo "  e.g. llamactl pull unsloth/Qwen3-30B-A3B-GGUF Qwen3-30B-A3B-Q4_K_M.gguf"
-          echo "  omit the file to let llama.cpp resolve it (llamactl pull <repo>:<quant>)"
-          exit 1
-        fi
-        ensure_dirs
-        DEST="''${MODEL_PATHS[0]}"
-        if [ -n "$FILE" ]; then
-          info "Downloading $REPO / $FILE -> $DEST"
-          curl -fL --progress-bar \
-            ''${HF_TOKEN:+-H "Authorization: Bearer $HF_TOKEN"} \
-            "https://huggingface.co/$REPO/resolve/main/$FILE?download=true" \
-            -o "$DEST/$FILE"
-          success "$DEST/$FILE"
-        else
-          info "Resolving $REPO via llama.cpp (LLAMA_CACHE=$STORE/hf-cache)"
-          LLAMA_CACHE="$STORE/hf-cache" ${llamaPackage}/bin/llama-cli \
-            -hf "$REPO" --no-warmup -n 0 -p "" >/dev/null
-          success "cached under $STORE/hf-cache"
-        fi
-        ;;
-
-      ollama-import)
-        # Ollama stores GGUFs as content-addressed blobs. Resolve the model
-        # layer of each manifest and symlink it under a human name — read-only,
-        # no copy, so a 20 GB model is not duplicated on disk.
-        ensure_dirs
-        MANIFESTS="$OLLAMA_ROOT/manifests"
-        BLOBS="$OLLAMA_ROOT/blobs"
-        WANT="''${2:-}"
-        if [ ! -d "$MANIFESTS" ]; then
-          error "No Ollama manifests at $MANIFESTS"
-          exit 1
-        fi
-        count=0
-        while IFS= read -r manifest; do
-          rel="''${manifest#"$MANIFESTS"/}"          # registry/ns/name/tag
-          name="$(basename "$(dirname "$rel")")"
-          tag="$(basename "$rel")"
-          if [ -n "$WANT" ] && [ "$name:$tag" != "$WANT" ] && [ "$name" != "$WANT" ]; then
-            continue
-          fi
-          digest="$(jq -r '.layers[] | select(.mediaType=="application/vnd.ollama.image.model") | .digest' "$manifest" 2>/dev/null || true)"
-          [ -n "$digest" ] || { warn "no model layer in $name:$tag"; continue; }
-          blob="$BLOBS/''${digest/:/-}"
-          if [ ! -r "$blob" ]; then
-            warn "blob missing or unreadable for $name:$tag ($blob)"
-            continue
-          fi
-          link="${paths.imported}/''${name}-''${tag}.gguf"
-          ln -sfn "$blob" "$link"
-          success "$name:$tag -> $link"
-          count=$((count + 1))
-        done < <(find "$MANIFESTS" -type f)
-        if [ "$count" -eq 0 ]; then
-          warn "Nothing imported''${WANT:+ for '$WANT'}"
-        else
-          info "$count model(s) linked into ${paths.imported}"
-        fi
-        ;;
-
-      shard)
-        # llama.cpp has no cross-disk sharding primitive. What it DOES have is
-        # one mmap per GGUF part — so putting the parts of a multi-part model
-        # on different NVMes makes the page-fault streaming that dominates an
-        # oversized MoE read from both queues at once. Single-file models get
-        # no benefit and are reported as such rather than shuffled around.
-        MODEL="''${2:-}"
-        if [ -z "$MODEL" ]; then
-          error "usage: llamactl shard <first-part.gguf>"
-          exit 1
-        fi
-        if [ ''${#MODEL_PATHS[@]} -lt 2 ]; then
-          warn "Only one model path configured — nothing to stripe across."
-          warn "Add a second entry to services.llamaCpp.modelPaths."
-          exit 0
-        fi
-        ensure_dirs
-        base="$(basename "$MODEL")"
-        dir="$(dirname "$(readlink -f "$MODEL")")"
-        stem="''${base%-*-of-*.gguf}"
-        if [ "$stem" = "$base" ]; then
-          info "$base is a single-file GGUF — striping does not apply."
-          ln -sfn "$(readlink -f "$MODEL")" "${paths.unified}/$base"
-          success "linked into ${paths.unified}"
-          exit 0
-        fi
-        mapfile -t parts < <(find "$dir" -maxdepth 1 -name "''${stem}-*-of-*.gguf" | sort)
-        info "''${#parts[@]} part(s) of '$stem' across ''${#MODEL_PATHS[@]} disk(s)"
-        i=0
-        for part in "''${parts[@]}"; do
-          target="''${MODEL_PATHS[$((i % ''${#MODEL_PATHS[@]}))]}"
-          pbase="$(basename "$part")"
-          if [ "$(dirname "$part")" != "$target" ]; then
-            info "moving $pbase -> $target"
-            mv "$part" "$target/$pbase"
-          fi
-          ln -sfn "$target/$pbase" "${paths.unified}/$pbase"
-          i=$((i + 1))
-        done
-        success "unified view: ${paths.unified}/''${stem}-00001-of-*.gguf"
-        info "Point a profile's `model` at that path."
-        ;;
-
-      autotune)
-        # nCpuMoe is a one-dimensional knob: the fewer layers whose experts sit
-        # on the CPU, the more of the model is GPU-resident and the faster it
-        # runs — until it no longer fits 8 GB and llama-server dies on load.
-        # Binary-search the smallest value that still loads.
-        PROFILE="''${2:-${cfg.defaultProfile}}"
-        require_profile "$PROFILE"
-        MAXL="''${3:-64}"
-        ensure_dirs
-        mapfile -t BASE < "$PROFILES_DIR/''${PROFILE}.args"
-        # Drop any baked-in --n-cpu-moe / --port so we can sweep on a scratch port.
-        ARGS=(); skip=0
-        for a in "''${BASE[@]}"; do
-          if [ "$skip" -eq 1 ]; then skip=0; continue; fi
-          case "$a" in
-            --n-cpu-moe|--port) skip=1; continue ;;
-          esac
-          ARGS+=("$a")
-        done
-        PORT=$(( ${toString cfg.network.port} + 1 ))
-        lo=0; hi="$MAXL"; best=""
-        info "Sweeping --n-cpu-moe over [0, $MAXL] for profile '$PROFILE' on port $PORT"
-        while [ "$lo" -le "$hi" ]; do
-          mid=$(( (lo + hi) / 2 ))
-          printf '  n-cpu-moe=%-3s ... ' "$mid"
-          ${llamaPackage}/bin/llama-server "''${ARGS[@]}" \
-            --port "$PORT" --n-cpu-moe "$mid" >/tmp/llama-autotune.log 2>&1 &
-          pid=$!
-          ok=0
-          for _ in $(seq 1 120); do
-            if ! kill -0 "$pid" 2>/dev/null; then break; fi
-            if curl -fsS --max-time 2 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
-              ok=1; break
-            fi
-            sleep 1
+        ensure_dirs() {
+          for d in "''${MODEL_PATHS[@]}" "${paths.imported}" "${paths.unified}" "$STORE/hf-cache"; do
+            mkdir -p "$d" 2>/dev/null || true
           done
-          kill "$pid" 2>/dev/null || true
-          wait "$pid" 2>/dev/null || true
-          if [ "$ok" -eq 1 ]; then
-            echo -e "''${GREEN}loaded''${NC}"
-            best="$mid"; hi=$(( mid - 1 ))
-          else
-            echo -e "''${RED}failed''${NC}"
-            lo=$(( mid + 1 ))
+        }
+
+        list_profiles() {
+          for f in "$PROFILES_DIR"/*.args; do
+            [ -e "$f" ] || continue
+            basename "$f" .args
+          done
+        }
+
+        require_profile() {
+          local want="$1"
+          if [ ! -r "$PROFILES_DIR/''${want}.args" ]; then
+            error "Unknown profile: $want"
+            echo "Available:"; list_profiles | sed 's/^/  /'
+            exit 1
           fi
-        done
-        echo ""
-        if [ -n "$best" ]; then
-          success "Smallest value that loads: --n-cpu-moe $best"
-          info "Set it in configuration.nix:"
-          echo "    services.llamaCpp.profiles.$PROFILE.nCpuMoe = $best;"
-          warn "Leave 1-2 layers of headroom if you also run a compositor on this GPU."
-        else
-          error "No value in [0, $MAXL] loaded. Last log: /tmp/llama-autotune.log"
-          exit 1
-        fi
-        ;;
+        }
 
-      bench)
-        PROFILE="''${2:-${cfg.defaultProfile}}"
-        require_profile "$PROFILE"
-        MODEL="$(grep -A1 -x -- '--model' "$PROFILES_DIR/''${PROFILE}.args" | tail -1 || true)"
-        if [ -z "$MODEL" ]; then
-          error "Profile '$PROFILE' has no --model (HF-resolved profiles cannot be benched directly)."
-          exit 1
-        fi
-        NCM="$(grep -A1 -x -- '--n-cpu-moe' "$PROFILES_DIR/''${PROFILE}.args" | tail -1 || true)"
-        info "llama-bench: $MODEL''${NCM:+ (n-cpu-moe=$NCM)}"
-        ${llamaPackage}/bin/llama-bench -m "$MODEL" ''${NCM:+--n-cpu-moe "$NCM"} "''${@:3}"
-        ;;
+        # A model resident in the Ollama container and a model resident here cannot
+        # both fit in 8 GB of VRAM. Warn loudly; do not decide for the user.
+        preflight_vram() {
+          if command -v ollama >/dev/null 2>&1; then
+            local running
+            running="$(ollama ps 2>/dev/null | tail -n +2 || true)"
+            if [ -n "$running" ]; then
+              warn "Ollama currently has a model resident — it is holding dGPU VRAM:"
+              echo "$running" | sed 's/^/    /'
+              warn "Free it with:  ai-stack stop"
+            fi
+          fi
+        }
 
-      help|--help|-h|*)
-        cat <<EOF
-    llamactl — dedicated llama.cpp MoE inference control
+        case "''${1:-help}" in
+          start|up)
+            PROFILE="''${2:-${cfg.defaultProfile}}"
+            require_profile "$PROFILE"
+            ensure_dirs
+            preflight_vram
+            echo "$PROFILE" | ''${SUDO:-sudo} tee "$ACTIVE" >/dev/null
+            ''${SUDO:-sudo} systemctl restart "$UNIT"
+            success "llama-server starting with profile '$PROFILE'"
+            info "Endpoint: $ENDPOINT  (OpenAI-compatible at $ENDPOINT/v1)"
+            info "Follow the load with: llamactl logs -f"
+            ;;
 
-      start [profile]     Start/switch llama-server (default: ${cfg.defaultProfile})
-      stop | restart      Stop / restart the service
-      status              Backend, active profile, unit state, /health
-      health              Just the /health probe
-      logs [-f]           journalctl for llama-server.service
-      profiles            List configured profiles and their argv
-      models              List GGUFs across every configured model path
-      devices             Enumerate GPUs llama.cpp can see
-      pull <repo> [file]  Download a GGUF from HuggingFace into the store
-      ollama-import [tag] Symlink models from ~/.ollama into the store
-      shard <part1.gguf>  Stripe a multi-part GGUF across the configured disks
-      autotune [profile]  Binary-search the best --n-cpu-moe for this hardware
-      bench [profile]     llama-bench pp/tg numbers
+          stop|down)
+            ''${SUDO:-sudo} systemctl stop "$UNIT"
+            success "llama-server stopped"
+            ;;
 
-    Endpoint: $ENDPOINT   (OpenAI-compatible at $ENDPOINT/v1)
-    Backend:  ${cfg.backend}   Device: ${if cfg.defaultDevice == null then "(auto)" else cfg.defaultDevice}
+          restart)
+            ''${SUDO:-sudo} systemctl restart "$UNIT"
+            success "llama-server restarted"
+            ;;
 
-    This is separate from the Ollama stack (ai-stack, :11434). They cannot both
-    hold the dGPU's 8 GB — 'llamactl start' warns when Ollama has a model resident.
-EOF
-        ;;
-    esac
+          status)
+            echo -e "''${CYAN}=== llama.cpp ===''${NC}"
+            echo "Backend:        ${cfg.backend}"
+            echo "Package:        ${llamaPackage}"
+            echo "Endpoint:       $ENDPOINT"
+            echo "Default device: ${if cfg.defaultDevice == null then "(auto)" else cfg.defaultDevice}"
+            echo "Store:          $STORE"
+            if [ -r "$ACTIVE" ]; then
+              echo "Active profile: $(cat "$ACTIVE")"
+            else
+              echo "Active profile: ${cfg.defaultProfile} (default)"
+            fi
+            echo ""
+            systemctl status "$UNIT" --no-pager --lines 0 || true
+            echo ""
+            echo -e "''${CYAN}=== Health ===''${NC}"
+            curl -fsS --max-time 3 "$ENDPOINT/health" 2>/dev/null || echo "(not responding)"
+            echo ""
+            ;;
+
+          health)
+            curl -fsS --max-time 5 "$ENDPOINT/health" || { error "no response from $ENDPOINT"; exit 1; }
+            echo ""
+            ;;
+
+          logs)
+            shift || true
+            journalctl -u "$UNIT" --no-pager -n 200 "$@"
+            ;;
+
+          profiles)
+            echo -e "''${CYAN}=== Profiles ===''${NC}"
+            for name in $(list_profiles); do
+              echo -e "''${GREEN}$name''${NC}"
+              sed 's/^/    /' "$PROFILES_DIR/''${name}.args" | paste -sd' ' - | fold -s -w 100 | sed 's/^/    /'
+            done
+            ;;
+
+          models)
+            ensure_dirs
+            echo -e "''${CYAN}=== GGUF models ===''${NC}"
+            for d in "''${MODEL_PATHS[@]}" "${paths.imported}" "${paths.unified}"; do
+              [ -d "$d" ] || continue
+              echo -e "''${BLUE}$d''${NC}"
+              find "$d" -maxdepth 2 \( -name '*.gguf' -o -type l \) -printf '    %f\t%s\n' 2>/dev/null \
+                | numfmt --to=iec --field=2 --invalid=ignore || true
+            done
+            ;;
+
+          devices)
+            ${llamaPackage}/bin/llama-server --list-devices
+            ;;
+
+          pull)
+            # Direct HF download into the store. Set HF_TOKEN for gated repos.
+            REPO="''${2:-}"; FILE="''${3:-}"
+            if [ -z "$REPO" ]; then
+              error "usage: llamactl pull <hf-repo> [file.gguf]"
+              echo "  e.g. llamactl pull unsloth/Qwen3-30B-A3B-GGUF Qwen3-30B-A3B-Q4_K_M.gguf"
+              echo "  omit the file to let llama.cpp resolve it (llamactl pull <repo>:<quant>)"
+              exit 1
+            fi
+            ensure_dirs
+            DEST="''${MODEL_PATHS[0]}"
+            if [ -n "$FILE" ]; then
+              info "Downloading $REPO / $FILE -> $DEST"
+              curl -fL --progress-bar \
+                ''${HF_TOKEN:+-H "Authorization: Bearer $HF_TOKEN"} \
+                "https://huggingface.co/$REPO/resolve/main/$FILE?download=true" \
+                -o "$DEST/$FILE"
+              success "$DEST/$FILE"
+            else
+              info "Resolving $REPO via llama.cpp (LLAMA_CACHE=$STORE/hf-cache)"
+              LLAMA_CACHE="$STORE/hf-cache" ${llamaPackage}/bin/llama-cli \
+                -hf "$REPO" --no-warmup -n 0 -p "" >/dev/null
+              success "cached under $STORE/hf-cache"
+            fi
+            ;;
+
+          ollama-import)
+            # Ollama stores GGUFs as content-addressed blobs. Resolve the model
+            # layer of each manifest and symlink it under a human name — read-only,
+            # no copy, so a 20 GB model is not duplicated on disk.
+            ensure_dirs
+            MANIFESTS="$OLLAMA_ROOT/manifests"
+            BLOBS="$OLLAMA_ROOT/blobs"
+            WANT="''${2:-}"
+            if [ ! -d "$MANIFESTS" ]; then
+              error "No Ollama manifests at $MANIFESTS"
+              exit 1
+            fi
+            count=0
+            while IFS= read -r manifest; do
+              rel="''${manifest#"$MANIFESTS"/}"          # registry/ns/name/tag
+              name="$(basename "$(dirname "$rel")")"
+              tag="$(basename "$rel")"
+              if [ -n "$WANT" ] && [ "$name:$tag" != "$WANT" ] && [ "$name" != "$WANT" ]; then
+                continue
+              fi
+              digest="$(jq -r '.layers[] | select(.mediaType=="application/vnd.ollama.image.model") | .digest' "$manifest" 2>/dev/null || true)"
+              [ -n "$digest" ] || { warn "no model layer in $name:$tag"; continue; }
+              blob="$BLOBS/''${digest/:/-}"
+              if [ ! -r "$blob" ]; then
+                warn "blob missing or unreadable for $name:$tag ($blob)"
+                continue
+              fi
+              link="${paths.imported}/''${name}-''${tag}.gguf"
+              ln -sfn "$blob" "$link"
+              success "$name:$tag -> $link"
+              count=$((count + 1))
+            done < <(find "$MANIFESTS" -type f)
+            if [ "$count" -eq 0 ]; then
+              warn "Nothing imported''${WANT:+ for '$WANT'}"
+            else
+              info "$count model(s) linked into ${paths.imported}"
+            fi
+            ;;
+
+          shard)
+            # llama.cpp has no cross-disk sharding primitive. What it DOES have is
+            # one mmap per GGUF part — so putting the parts of a multi-part model
+            # on different NVMes makes the page-fault streaming that dominates an
+            # oversized MoE read from both queues at once. Single-file models get
+            # no benefit and are reported as such rather than shuffled around.
+            MODEL="''${2:-}"
+            if [ -z "$MODEL" ]; then
+              error "usage: llamactl shard <first-part.gguf>"
+              exit 1
+            fi
+            if [ ''${#MODEL_PATHS[@]} -lt 2 ]; then
+              warn "Only one model path configured — nothing to stripe across."
+              warn "Add a second entry to services.llamaCpp.modelPaths."
+              exit 0
+            fi
+            ensure_dirs
+            base="$(basename "$MODEL")"
+            dir="$(dirname "$(readlink -f "$MODEL")")"
+            stem="''${base%-*-of-*.gguf}"
+            if [ "$stem" = "$base" ]; then
+              info "$base is a single-file GGUF — striping does not apply."
+              ln -sfn "$(readlink -f "$MODEL")" "${paths.unified}/$base"
+              success "linked into ${paths.unified}"
+              exit 0
+            fi
+            mapfile -t parts < <(find "$dir" -maxdepth 1 -name "''${stem}-*-of-*.gguf" | sort)
+            info "''${#parts[@]} part(s) of '$stem' across ''${#MODEL_PATHS[@]} disk(s)"
+            i=0
+            for part in "''${parts[@]}"; do
+              target="''${MODEL_PATHS[$((i % ''${#MODEL_PATHS[@]}))]}"
+              pbase="$(basename "$part")"
+              if [ "$(dirname "$part")" != "$target" ]; then
+                info "moving $pbase -> $target"
+                mv "$part" "$target/$pbase"
+              fi
+              ln -sfn "$target/$pbase" "${paths.unified}/$pbase"
+              i=$((i + 1))
+            done
+            success "unified view: ${paths.unified}/''${stem}-00001-of-*.gguf"
+            info "Point a profile's `model` at that path."
+            ;;
+
+          autotune)
+            # nCpuMoe is a one-dimensional knob: the fewer layers whose experts sit
+            # on the CPU, the more of the model is GPU-resident and the faster it
+            # runs — until it no longer fits 8 GB and llama-server dies on load.
+            # Binary-search the smallest value that still loads.
+            PROFILE="''${2:-${cfg.defaultProfile}}"
+            require_profile "$PROFILE"
+            MAXL="''${3:-64}"
+            ensure_dirs
+            mapfile -t BASE < "$PROFILES_DIR/''${PROFILE}.args"
+            # Drop any baked-in --n-cpu-moe / --port so we can sweep on a scratch port.
+            ARGS=(); skip=0
+            for a in "''${BASE[@]}"; do
+              if [ "$skip" -eq 1 ]; then skip=0; continue; fi
+              case "$a" in
+                --n-cpu-moe|--port) skip=1; continue ;;
+              esac
+              ARGS+=("$a")
+            done
+            PORT=$(( ${toString cfg.network.port} + 1 ))
+            lo=0; hi="$MAXL"; best=""
+            info "Sweeping --n-cpu-moe over [0, $MAXL] for profile '$PROFILE' on port $PORT"
+            while [ "$lo" -le "$hi" ]; do
+              mid=$(( (lo + hi) / 2 ))
+              printf '  n-cpu-moe=%-3s ... ' "$mid"
+              ${llamaPackage}/bin/llama-server "''${ARGS[@]}" \
+                --port "$PORT" --n-cpu-moe "$mid" >/tmp/llama-autotune.log 2>&1 &
+              pid=$!
+              ok=0
+              for _ in $(seq 1 120); do
+                if ! kill -0 "$pid" 2>/dev/null; then break; fi
+                if curl -fsS --max-time 2 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
+                  ok=1; break
+                fi
+                sleep 1
+              done
+              kill "$pid" 2>/dev/null || true
+              wait "$pid" 2>/dev/null || true
+              if [ "$ok" -eq 1 ]; then
+                echo -e "''${GREEN}loaded''${NC}"
+                best="$mid"; hi=$(( mid - 1 ))
+              else
+                echo -e "''${RED}failed''${NC}"
+                lo=$(( mid + 1 ))
+              fi
+            done
+            echo ""
+            if [ -n "$best" ]; then
+              success "Smallest value that loads: --n-cpu-moe $best"
+              info "Set it in configuration.nix:"
+              echo "    services.llamaCpp.profiles.$PROFILE.nCpuMoe = $best;"
+              warn "Leave 1-2 layers of headroom if you also run a compositor on this GPU."
+            else
+              error "No value in [0, $MAXL] loaded. Last log: /tmp/llama-autotune.log"
+              exit 1
+            fi
+            ;;
+
+          bench)
+            PROFILE="''${2:-${cfg.defaultProfile}}"
+            require_profile "$PROFILE"
+            MODEL="$(grep -A1 -x -- '--model' "$PROFILES_DIR/''${PROFILE}.args" | tail -1 || true)"
+            if [ -z "$MODEL" ]; then
+              error "Profile '$PROFILE' has no --model (HF-resolved profiles cannot be benched directly)."
+              exit 1
+            fi
+            NCM="$(grep -A1 -x -- '--n-cpu-moe' "$PROFILES_DIR/''${PROFILE}.args" | tail -1 || true)"
+            info "llama-bench: $MODEL''${NCM:+ (n-cpu-moe=$NCM)}"
+            ${llamaPackage}/bin/llama-bench -m "$MODEL" ''${NCM:+--n-cpu-moe "$NCM"} "''${@:3}"
+            ;;
+
+          help|--help|-h|*)
+            cat <<EOF
+        llamactl — dedicated llama.cpp MoE inference control
+
+          start [profile]     Start/switch llama-server (default: ${cfg.defaultProfile})
+          stop | restart      Stop / restart the service
+          status              Backend, active profile, unit state, /health
+          health              Just the /health probe
+          logs [-f]           journalctl for llama-server.service
+          profiles            List configured profiles and their argv
+          models              List GGUFs across every configured model path
+          devices             Enumerate GPUs llama.cpp can see
+          pull <repo> [file]  Download a GGUF from HuggingFace into the store
+          ollama-import [tag] Symlink models from ~/.ollama into the store
+          shard <part1.gguf>  Stripe a multi-part GGUF across the configured disks
+          autotune [profile]  Binary-search the best --n-cpu-moe for this hardware
+          bench [profile]     llama-bench pp/tg numbers
+
+        Endpoint: $ENDPOINT   (OpenAI-compatible at $ENDPOINT/v1)
+        Backend:  ${cfg.backend}   Device: ${if cfg.defaultDevice == null then "(auto)" else cfg.defaultDevice}
+
+        This is separate from the Ollama stack (ai-stack, :11434). They cannot both
+        hold the dGPU's 8 GB — 'llamactl start' warns when Ollama has a model resident.
+    EOF
+            ;;
+        esac
   '';
 
   # ── Profile submodule ──────────────────────────────────────────────────────
@@ -794,7 +795,8 @@ in
 
     ollamaModelsPath = mkOption {
       type = types.str;
-      default = "/home/asher/.ollama/models";
+      default = "/home/${lib.attrByPath [ "custom" "user" "name" ] "asher" config}/.ollama/models";
+      defaultText = literalExpression ''"/home/''${config.custom.user.name}/.ollama/models"'';
       description = "Ollama blob store that `llamactl ollama-import` reads.";
     };
 

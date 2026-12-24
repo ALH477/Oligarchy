@@ -1,11 +1,11 @@
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib, primaryUsername ? "asher", ... }:
 
 {
   home = {
-    homeDirectory = "/home/asher";
-    username = "asher";
+    homeDirectory = "/home/${primaryUsername}";
+    username = primaryUsername;
     stateVersion = "25.11";
-    
+
     sessionVariables = {
       EDITOR = "nvim";
       BROWSER = "brave";

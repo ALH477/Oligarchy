@@ -1039,7 +1039,13 @@
                 hasDgpu = nixpkgs.lib.mkDefault false;
                 dgpuPciId = null;
                 rocmGfxOverride = null;
+                bootIntroResolution = nixpkgs.lib.mkDefault "1920x1080";
+                disablePcieAspm = nixpkgs.lib.mkDefault false;
+                threadIrqs = nixpkgs.lib.mkDefault false;
+                fingerprint = nixpkgs.lib.mkDefault false;
+                lidSwitchAction = nixpkgs.lib.mkDefault "suspend";
               };
+              custom.swap.fileSizeMiB = nixpkgs.lib.mkDefault null;
             }
           ];
         };

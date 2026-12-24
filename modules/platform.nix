@@ -183,6 +183,36 @@ in
       default = null;
       description = "Whether the machine has a touchpad. null means unspecified (consumers keep their legacy behaviour).";
     };
+
+    bootIntroResolution = mkOption {
+      type = types.str;
+      default = "2560x1600";
+      description = "Default services.boot-intro.resolution for this target (Framework 16 panel by default; generic hosts use 1920x1080).";
+    };
+
+    disablePcieAspm = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Pass pcie_aspm=off in boot.kernelParams. Kept true on legacy targets; false on generic hosts to avoid laptop battery drain.";
+    };
+
+    threadIrqs = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Pass threadirqs in boot.kernelParams so rtkit can prioritize audio IRQ handlers. Opt-in on generic hosts.";
+    };
+
+    fingerprint = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Default value for services.fprintd.enable. False on generic hosts where a fingerprint reader may not exist.";
+    };
+
+    lidSwitchAction = mkOption {
+      type = types.str;
+      default = "ignore";
+      description = "Default logind HandleLidSwitch* action. Legacy targets keep \"ignore\"; generic hosts use \"suspend\".";
+    };
   };
 
   config = mkMerge [
