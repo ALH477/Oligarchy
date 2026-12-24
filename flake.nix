@@ -1014,6 +1014,35 @@
             }
           ];
         };
+
+        # Any x86_64 desktop or non-Framework laptop. No nixos-hardware board
+        # module: nothing here assumes a chassis. gpu = "auto" is modesetting
+        # only, and the Framework 16's dGPU PCI id and ROCm gfx override are
+        # cleared so nothing downstream points at hardware that isn't there.
+        # Hardware settings detected at install time will come from
+        # hosts/installed/platform.json (later in the portability series);
+        # until then this is the neutral baseline. Not offered by the
+        # installer yet: installerProfiles is unchanged.
+        nixos-generic = {
+          name = "Generic x86_64 (auto-detected)";
+          description = "Any x86_64 desktop or non-Framework laptop; hardware settings come from hosts/installed/platform.json.";
+          board = [ ];
+          hardware = ./hosts/generic/hardware-configuration.nix;
+          hostName = "nixos-generic";
+          modules = [
+            {
+              custom.platform = {
+                # mkDefault on gpu — see the nixos host above.
+                gpu = nixpkgs.lib.mkDefault "auto";
+                framework = false;
+                frameworkModel = null;
+                hasDgpu = nixpkgs.lib.mkDefault false;
+                dgpuPciId = null;
+                rocmGfxOverride = null;
+              };
+            }
+          ];
+        };
       };
 
       mkTarget = t: mkHost (t.board ++ [ t.hardware { networking.hostName = t.hostName; } ] ++ t.modules);
@@ -1100,6 +1129,9 @@
       # Intel + Nvidia Optimus laptop (PRIME render offload, CUDA AI stack).
       # Fill in the PCI bus ids in hosts/optimus/hardware-configuration.nix or here.
       nixosConfigurations.nixos-optimus = mkTarget installTargets.nixos-optimus;
+
+      # Generic x86_64 desktop or non-Framework laptop — hardware-neutral.
+      nixosConfigurations.nixos-generic = mkTarget installTargets.nixos-generic;
 
       # ════════════════════════════════════════════════════════════════════════
       # Headless CI build server (custom.ciBuilder).
@@ -3285,6 +3317,15 @@
         # pays for it.  nix build .#installer-contract
         installer-contract = import ./tests/installer/contract.nix { inherit pkgs mkInstalled; };
 
+        # platform-contract — nixos-generic stays hardware-neutral and the
+        # five existing targets keep their framework / gpu / cpu profile.
+        # Six host evaluations, eval-only, hence legacyPackages.
+        #   nix build .#platform-contract
+        platform-contract = import ./tests/platform/contract.nix {
+          inherit pkgs;
+          hosts = self.nixosConfigurations;
+        };
+
         # dsp-route-contract — the DSP VM on .#nixos with custom.companions:
         # the routed tap, forwarding scoped to the guest (and nft accepting
         # the table), this host's NetJack2 unit, and the guest built from this
@@ -4146,7 +4187,7 @@
               [ "$fail" -eq 0 ] || { echo "blocklists-pinning-contract: FAILED" >&2; exit 1; }
               echo "blocklists-pinning-contract: 5 checks passed" | tee -a $out/report.txt
             '';
-       };
+      };
 
       # ════════════════════════════════════════════════════════════════════════
       # Checks & Formatter
