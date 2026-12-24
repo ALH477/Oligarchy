@@ -339,6 +339,17 @@
     # `inputs.nixpkgs-zig` from modules/terminal/, for zig_0_16 and its setup
     # hook, and zig is a nativeBuildInput: it never enters a system closure.
     nixpkgs-zig.url = "github:NixOS/nixpkgs/e158d9ed9b51c98974c5e66e1ba1c9e0255fecaa";
+
+    # Backplane (github:BackplaneWorks/Backplane) — open-source workspace for
+    # agentic hardware development (KiCad, SolidCraft, FreeCAD, GPUI desktop
+    # app + local hub). Upstream ships no flake.nix; we pin the v0.17.3 tag
+    # as a source input and repackage the official MIT-licensed Linux native
+    # release archive in modules/backplane/package.nix. Opt-in by default
+    # (`custom.backplane.enable = false`).
+    backplane = {
+      url = "github:BackplaneWorks/Backplane/v0.17.3";
+      flake = false;
+    };
   };
 
   outputs =
@@ -669,6 +680,10 @@
         # (custom.nnnvim.*). Module defaults off; configuration.nix turns it
         # on for installed hosts, so the ISO mkForce-disables it.
         nnnvim.nixosModules.default
+
+        # Backplane — agentic hardware development workspace (custom.backplane.*).
+        # Opt-in, defaults off, so hosts and the live ISO incur zero extra closure.
+        ./modules/backplane/default.nix
 
         # NOT imported: the DSP VM this file used to gesture at is already
         # built, in full, by `vm-manager.nixosModules.dsp-vm` (option
@@ -2037,6 +2052,23 @@
         # installs when custom.androidMirror.enable is set.
         #   nix run .#phone-mirror
         phone-mirror = android-mirror.packages.${system}.default;
+
+        # Backplane — agentic hardware development workspace (GPUI desktop app,
+        # local hub, STEP->GLB converter). Usable standalone via
+        #   nix run github:ALH477/Oligarchy#backplane
+        # or enabled system-wide with `custom.backplane.enable = true;`.
+        backplane = pkgs.callPackage ./modules/backplane/package.nix {
+          backplaneSrc = inputs.backplane;
+        };
+
+        # backplane-contract — eval-only contract gate for custom.backplane
+        # (default-off posture, opt-in packages/env/hub service).
+        #   nix build .#backplane-contract
+        backplane-contract = import ./tests/backplane/contract.nix {
+          inherit pkgs;
+          hosts = self.nixosConfigurations;
+          backplanePkg = self.packages.${system}.backplane;
+        };
 
         # Haven self-hosted chat (AGPL-3.0 upstream, built unmodified). Same
         # derivation services.oligarchyHaven installs. `haven-smoke` boots it on loopback

@@ -53,6 +53,23 @@
         "url": "https://github.com/ALH477/ArchibaldOS"
       }
     },
+    "backplane": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797780175,
+        "narHash": "sha256-9OCb7O9VDQlbN9JCulEVF6WdgA4wNcSKSzVTBaav6gk=",
+        "owner": "BackplaneWorks",
+        "repo": "Backplane",
+        "rev": "92bb84ca5cf2cba6e54f74b407d836082d895680",
+        "type": "github"
+      },
+      "original": {
+        "owner": "BackplaneWorks",
+        "ref": "v0.17.3",
+        "repo": "Backplane",
+        "type": "github"
+      }
+    },
     "blipply-assistant": {
       "inputs": {
         "flake-utils": "flake-utils_3",
@@ -1739,6 +1756,7 @@
       "inputs": {
         "android-mirror": "android-mirror",
         "archibaldos": "archibaldos",
+        "backplane": "backplane",
         "blipply-assistant": "blipply-assistant",
         "boot-intro": "boot-intro",
         "chaotic": "chaotic",
