@@ -161,20 +161,18 @@ in
   custom.malwareShield.enable = true;
   custom.secrets.enable = true;
   custom.security.hardening.enable = true;
-  # The keys allowed to SSH in as this host's user. Until 44ebe59 these three
-  # were the DEFAULT of custom.user.sshAuthorizedKeys, which is how this host
-  # satisfied the hardening module's lockout guard. That commit emptied the
-  # default so a fresh clone no longer authorized the maintainer's keys on
-  # anyone else's machine -- correct -- but it pointed at the out-of-repo
-  # ~/.config/oligarchy/local.nix as the new home for them, and this host is
-  # evaluated PURELY and never reads that file. So the keys belong here, on
-  # the one host they are for: every other host keeps the empty default, and
-  # the installer contract still asserts no installed machine carries them.
-  custom.user.sshAuthorizedKeys = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKUnqq4zcVhHe5NyupFpnlU8+b1/Gvw3O2VRbgZm/eNi root@deepcomputing"
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM6HhsWIY7VCGLpu/ucXvzkuuf4GOtUMraf7sVflf775 ubuntu@deepcomputing"
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL+eqhrKR37FkxmiCuyZav4XVF7JK/1/yFA0rKaBBlbE hermes@framework16"
-  ];
+  # OpenSSH is off on this host. configuration.nix enables it for everyone,
+  # and custom.security.hardening then disables SSH password authentication,
+  # whose lockout guard refuses to evaluate when no authorized key is declared.
+  # 44ebe59 emptied the default of custom.user.sshAuthorizedKeys so a fresh
+  # clone no longer authorized the maintainer's keys on anyone else's machine,
+  # which left this purely evaluated host with no key and tripped that guard.
+  # Rather than commit keys here, this host turns the SSH server off (it does
+  # not use inbound SSH), so there is no SSH login to be locked out of. Re-enable
+  # it only together with a declared key, e.g. from a private local.nix.
+  # mkForce because configuration.nix sets services.openssh.enable = true at
+  # normal priority.
+  services.openssh.enable = lib.mkForce false;
   networking.firewall.strictEgress.enable = true;
   networking.firewall.blocklists.enable = true;
   # Feed content pins. pinFeeds defaults to true (fail closed), and 1006ab6

@@ -63,7 +63,11 @@ in
     ##########################################################################
     {
       assertions = [{
-        assertion = passwordAuth || authorizedKeys.keys != [ ] || authorizedKeys.keyFiles != [ ];
+        # Only meaningful while the SSH server runs: with
+        # services.openssh.enable = false there is no SSH login to be locked
+        # out of, so a keyless host may still keep the rest of the ladder.
+        assertion = !config.services.openssh.enable
+          || passwordAuth || authorizedKeys.keys != [ ] || authorizedKeys.keyFiles != [ ];
         message = ''
           custom.security.hardening disables SSH password authentication but no
           authorized key is declared for user "${cfg.sshUser}".
