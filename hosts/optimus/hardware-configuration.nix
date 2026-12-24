@@ -19,14 +19,20 @@
   ];
 
   boot.initrd.availableKernelModules = [
-    "nvme" "ahci" "xhci_pci" "thunderbolt" "usbhid" "uas" "sd_mod"
+    "nvme"
+    "ahci"
+    "xhci_pci"
+    "thunderbolt"
+    "usbhid"
+    "uas"
+    "sd_mod"
   ];
   boot.initrd.kernelModules = [ ];
 
   boot.kernelModules = [
     "kvm-intel"
-    "btusb"        # Bluetooth USB
-    "btintel"      # Intel Bluetooth
+    "btusb" # Bluetooth USB
+    "btintel" # Intel Bluetooth
   ];
   boot.extraModulePackages = [ ];
 
@@ -43,7 +49,7 @@
     options = [ "fmask=0077" "dmask=0077" ];
   };
 
-  swapDevices = [ ];  # swapfile is configured in configuration.nix
+  swapDevices = [ ]; # swapfile is configured in configuration.nix
 
   networking.useDHCP = lib.mkDefault true;
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
