@@ -136,6 +136,26 @@
       inputs.chaotic.follows = "chaotic";
       inputs.nixos-hardware.follows = "nixos-hardware";
       inputs.nixos-generators.follows = "nixos-generators";
+      # DeMoD itself comes from the `demod` input below, not from the
+      # October branch ArchibaldOS still pins.
+      inputs.demod.follows = "demod";
+    };
+
+    # DeMoD (github:ALH477/DeMoD) — the audio/DSP suite: demod-ui, DeMoD
+    # Mixer, demod-rt and demod-orchestrator. Read as
+    # `archibaldos.inputs.demod` by modules/demod/ and by the DSP guest
+    # (dspGuestModules above), so every consumer sees this one pin.
+    #
+    # DeMoD's only GitHub Release, v0.1.0 (July 2026), is the standalone
+    # demod-ui and shares no history with DeMoD's main, so the lock pins
+    # main at 0c86ba6 (orchestrator-exsc on Exsecutor v0.4.0) instead.
+    # Follows our nixpkgs, as ArchibaldOS's own demod input did, and our
+    # `exsecutor` input, which is the same v0.4.0 commit DeMoD pins, so the
+    # lock keeps a single `exsecutor` node for it.
+    demod = {
+      url = "github:ALH477/DeMoD/0c86ba6a780cb6eb68438f720c169a82bfbec18d";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.exsecutor.follows = "exsecutor";
     };
 
     # VM Manager - Hybrid VM management
