@@ -4703,9 +4703,12 @@
       # Helpers for building things outside NixOS. mkSlackwareTxz packs a
       # Slackware .txz (docs/slackware-export.md); call it with a pkgs:
       #   (oligarchy.lib.mkSlackwareTxz { inherit pkgs; }) { ... }
+      # mkClosureTarball writes the runtime closure of any derivation as a
+      # plain tar of nix/store trees, the input monarchy-nix2txz.sh expects.
       lib = {
         mkSlackwareTxz = import ./lib/mkSlackwareTxz.nix;
         mkStaticExsecutorCProgram = import ./lib/mkStaticExsecutorCProgram.nix;
+        mkClosureTarball = import ./lib/mkClosureTarball.nix;
       };
 
       # ════════════════════════════════════════════════════════════════════════
