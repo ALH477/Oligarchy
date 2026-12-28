@@ -1,5 +1,9 @@
 # Oligarchy NixOS – The Unstoppable War Machine
 
+<p align="center">
+  <img src="assets/mascot.png" alt="Oligarchy mascot" width="320">
+</p>
+
 [![eval](https://github.com/ALH477/Oligarchy/actions/workflows/eval.yml/badge.svg?branch=main)](https://github.com/ALH477/Oligarchy/actions/workflows/eval.yml)
 [![gated by TrvthNvke](./assets/trvthnvke-badge.svg)](https://github.com/ALH477/TrvthNvke)
 
