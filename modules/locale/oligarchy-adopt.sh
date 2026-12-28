@@ -76,9 +76,16 @@ Exit status:
   2  FILE already sets custom.locale.* in the dotted form; it needs a hand
      edit first. Nothing was written.
 
-After running, review the file and then:
-  sudo nixos-rebuild switch --flake .#nixos --impure
+After running, review the file and then rebuild your own target, for example:
+  sudo nixos-rebuild switch --flake .#nixos-generic --impure
 --impure is REQUIRED; without it the file is silently ignored.
+
+The flake reads this legacy file only from /home/asher/.config/oligarchy/.
+For any other user, or on a system installed from the Oligarchy ISO, write
+the fragment into the flake instead:
+  oligarchy-adopt --out /path/to/Oligarchy/hosts/installed/local.nix
+(create that file first with oligarchy-new-host --init-local), then rebuild
+/path/to/Oligarchy#installed without --impure.
 EOF
 }
 
@@ -618,8 +625,9 @@ fragment="$(emit_fragment)"
 if [ "$to_stdout" -eq 1 ]; then
   printf '%s\n' "$fragment"
   say ""
-  say "  --impure is REQUIRED when you switch, or this is silently ignored:"
-  say "    sudo nixos-rebuild switch --flake .#nixos --impure"
+  say "  Put this fragment in <Oligarchy>/hosts/installed/local.nix, then:"
+  say "    sudo nixos-rebuild switch --flake <Oligarchy>#installed"
+  say "  Only the legacy /home/asher/.config/oligarchy/local.nix needs --impure."
   exit 0
 fi
 
@@ -734,7 +742,24 @@ say "  $action  $out"
 say ""
 printf '%s\n' "$fragment" >&2
 say ""
-say "  Review that file, then:  sudo nixos-rebuild switch --flake .#nixos --impure"
-say "                                                                    ^^^^^^^^"
-say "  --impure is REQUIRED. Without it this file is silently ignored and you"
-say "  get America/Los_Angeles back with a successful build."
+case "$out" in
+  */hosts/installed/local.nix)
+    adopt_flake="${out%/hosts/installed/local.nix}"
+    [ -n "$adopt_flake" ] || adopt_flake=/
+    say "  Review that file, then:  sudo nixos-rebuild switch --flake $adopt_flake#installed"
+    say "  If the flake is a git checkout, track the file first: git add hosts/installed"
+    ;;
+  /home/asher/.config/oligarchy/local.nix)
+    say "  Review that file, then:  sudo nixos-rebuild switch --flake .#nixos --impure"
+    say "                                                                    ^^^^^^^^"
+    say "  --impure is REQUIRED. Without it this file is silently ignored and you"
+    say "  get America/Los_Angeles back with a successful build."
+    ;;
+  *)
+    say "  Review that file. This flake does not read $out automatically:"
+    say "  its legacy channel is only /home/asher/.config/oligarchy/local.nix."
+    say "  Copy the fragment into <Oligarchy>/hosts/installed/local.nix, or create"
+    say "  a host with oligarchy-new-host (docs/onboarding.md), then rebuild"
+    say "  <Oligarchy>#installed."
+    ;;
+esac

@@ -997,10 +997,9 @@
         # module: nothing here assumes a chassis. gpu = "auto" is modesetting
         # only, and the Framework 16's dGPU PCI id and ROCm gfx override are
         # cleared so nothing downstream points at hardware that isn't there.
-        # Hardware settings detected at install time will come from
-        # hosts/installed/platform.json (later in the portability series);
-        # until then this is the neutral baseline. Not offered by the
-        # installer yet: installerProfiles is unchanged.
+        # Hardware settings detected at install time come from
+        # hosts/installed/platform.json; without it this is the neutral
+        # baseline. This is the installer's default target.
         nixos-generic = {
           name = "Generic x86_64 (auto-detected)";
           description = "Any x86_64 desktop or non-Framework laptop; hardware settings come from hosts/installed/platform.json.";
@@ -1075,7 +1074,7 @@
       # A machine the ISO's installer put on a disk. `dir` holds what it wrote:
       # install.json (the target and the user's answers) and
       # hardware-configuration.nix (the scan), plus local.nix if the owner
-      # made one (nothing writes it). The target's own hardware file and host
+      # made one (or oligarchy-new-host created). The target's own hardware file and host
       # name are the two things replaced; every other module is the target's,
       # in the same order. See installer/installed.nix and docs/installer.md.
       mkInstalled = dir:
@@ -1093,6 +1092,7 @@
           ++ [ (dir + "/hardware-configuration.nix") (import ./installer/installed.nix { inherit install; }) ]
           ++ target.modules
           ++ lib.optional hasPlatform (import ./installer/platform.nix { inherit platform profile; })
+          ++ [ ./installer/onboarding-module.nix ]
           ++ lib.optional (builtins.pathExists (dir + "/local.nix")) (dir + "/local.nix"));
 
       # What the installer's target page offers, in this order, and the CLI
@@ -2235,6 +2235,13 @@
         # directly on an already-installed system for a firmware check:
         #   nix run .#oligarchy-hw-detect
         oligarchy-hw-detect = oligarchyHwDetect;
+
+        # Create a personal hosts/installed/ from an existing NixOS system,
+        # and check it before rebuilding. Installed machines ship both.
+        oligarchy-new-host = import ./installer/onboarding.nix { inherit pkgs; };
+        oligarchy-doctor = (import ./installer/onboarding.nix { inherit pkgs; }).overrideAttrs (old: {
+          meta = old.meta // { mainProgram = "oligarchy-doctor"; };
+        });
 
         # Locale adoption tool — same shape, same reason:
         #   nix run .#oligarchy-adopt
@@ -3864,6 +3871,11 @@
         # the reason given at locale-contract below: `nix flake check` never
         # pays for it.  nix build .#installer-contract
         installer-contract = import ./tests/installer/contract.nix { inherit pkgs mkInstalled; };
+
+        # onboarding-contract — oligarchy-new-host and oligarchy-doctor, plus
+        # evaluation of a generated host with local.nix overrides.
+        #   nix build .#onboarding-contract
+        onboarding-contract = import ./tests/onboarding/contract.nix { inherit pkgs mkInstalled; };
 
         # platform-contract — nixos-generic stays hardware-neutral and the
         # five existing targets keep their framework / gpu / cpu profile.

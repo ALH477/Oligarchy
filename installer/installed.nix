@@ -23,7 +23,7 @@
 { config, lib, ... }:
 
 let
-  inherit (lib) mkIf mkMerge mkForce listToAttrs nameValuePair head splitString
+  inherit (lib) mkIf mkMerge mkForce mkOverride listToAttrs nameValuePair head splitString
     replaceStrings toLower elemAt length unique attrValues optional;
 
   u = install.user or null;
@@ -48,6 +48,12 @@ let
   toBcp47 = l: replaceStrings [ "_" ] [ "-" ] (head (splitString "." (head (splitString "@" l))));
   isC = l: builtins.elem (head (splitString "." l)) [ "C" "POSIX" "" ];
 
+  # The installer's answers are the starting point. Like platform.json (900),
+  # they beat defaults (1000) and lose to an ordinary definition (100) in
+  # hosts/installed/local.nix, so the owner never needs mkForce to change a
+  # host name, time zone or Git identity.
+  p = mkOverride 900;
+
   lang = if loc != null && loc ? LANG && !(isC loc.LANG) then normalize loc.LANG else null;
   # Calamares writes one "formats" locale into every LC_* key it sets.
   formats =
@@ -60,17 +66,17 @@ in
     message = "hosts/installed/install.json has schema ${builtins.toJSON (install.schema or null)}; this tree reads schema 1.";
   }];
 
-  networking.hostName = install.hostname;
+  networking.hostName = p install.hostname;
 
   custom.locale = mkMerge [
-    (mkIf (lang != null) { language = toBcp47 lang; glibcLocale = lang; })
-    (mkIf (formats != null && formats != lang) { region = formats; })
-    (mkIf ((install.timeZone or null) != null) { timeZone = install.timeZone; })
+    (mkIf (lang != null) { language = p (toBcp47 lang); glibcLocale = p lang; })
+    (mkIf (formats != null && formats != lang) { region = p formats; })
+    (mkIf ((install.timeZone or null) != null) { timeZone = p install.timeZone; })
     # The console keymap is NOT taken from the installer: custom.locale
     # compiles it from the same xkb description (consoleKeyMap = null), which
     # is the property locale.nix exists for — TTY, LUKS prompt and Hyprland
     # cannot drift apart.
-    (mkIf (kb != null) { keyboard = { layout = kb.layout; variant = kb.variant; }; })
+    (mkIf (kb != null) { keyboard = { layout = p kb.layout; variant = p kb.variant; }; })
   ];
 
   # The account is the user's, not the maintainer's. custom.user.name is what
@@ -80,12 +86,14 @@ in
   # else's machine. The password is set by the installer's users step (or by
   # `oligarchy-install`), never written here.
   custom.user = mkIf (u != null) {
-    name = u.name;
-    fullName = if (u.fullName or "") != "" then u.fullName else u.name;
-    email = null;
-    sshAuthorizedKeys = mkForce [ ];
+    name = p u.name;
+    fullName = p (if (u.fullName or "") != "" then u.fullName else u.name);
+    email = p null;
+    # Still replaces the option's default, so no default key reaches an
+    # installed machine. Only the owner, in local.nix, can declare their own.
+    sshAuthorizedKeys = p [ ];
   };
-  custom.session.autoLogin.enable = mkIf (u != null && u.autologin) true;
+  custom.session.autoLogin.enable = mkIf (u != null && u.autologin) (p true);
 
   # An installed machine reads hosts/installed/local.nix, purely. The
   # ~/.config/oligarchy override channel is the maintainer's, so the pure-eval

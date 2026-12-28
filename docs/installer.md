@@ -1,5 +1,8 @@
 # Installing Oligarchy
 
+New to Oligarchy? Follow the step-by-step [getting-started guide](onboarding.md).
+This page describes how the installer works.
+
 ## What was wrong
 
 The ISO's graphical installer was nixpkgs' stock Calamares. Its install step
@@ -61,20 +64,23 @@ No `--impure`: the override channel for an installed machine is
 when it exists. `custom.localOverrides.expected` is false there, so pure
 evaluation has nothing to warn about.
 
-`/etc/nixos` is a copy, not a git checkout. If you `git init` it, also
-`git add hosts/installed`: a git flake sees only tracked files, and without
-them `#installed` disappears.
+`/etc/nixos` is a copy, not a git checkout. If you `git init` it, add the
+whole tree (`sudo git add .`), including `hosts/installed`: a git flake sees
+only tracked files, and without them `#installed` disappears.
+
+Ordinary settings in `hosts/installed/local.nix` override the answers recorded
+at install time (host name, account, Git identity, time zone, locale and
+keyboard), as well as the detected hardware. `sudo oligarchy-new-host
+--init-local` creates a commented starting file, and `oligarchy-doctor` checks
+the result before you rebuild.
 
 ## Hardware detection: `hosts/installed/platform.json`
 
 For the `nixos-generic` target (any non-Framework desktop or laptop),
 `oligarchy-hw-detect` probes DMI, CPU vendor, PCI GPUs (including decimal
 PRIME bus IDs for Intel+Nvidia and AMD+Nvidia laptops), system batteries
-(ignoring peripheral `Device`-scope batteries), and touchpads:
-
-```bash truth:ignore
-sudo oligarchy-hw-detect --write-platform /mnt/etc/nixos/hosts/installed/platform.json
-```
+(ignoring peripheral `Device`-scope batteries), and touchpads. Both installers
+run it for you; you do not need to write this file before installing.
 
 When `hosts/installed/platform.json` (schema 1) is present, `mkInstalled`
 imports `installer/platform.nix` after `target.modules` and before

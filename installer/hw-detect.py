@@ -278,7 +278,9 @@ def write_platform_atomic(path: Path, payload: dict[str, object]) -> None:
         raise
 
 
-def print_human_report(payload: dict[str, object], vendor: str, product: str) -> None:
+def print_human_report(
+    payload: dict[str, object], vendor: str, product: str, check_firmware: bool = True
+) -> None:
     print("== Oligarchy hardware + firmware check ==")
     print()
     print(f"DMI vendor/product: {vendor} / {product}")
@@ -311,11 +313,11 @@ def print_human_report(payload: dict[str, object], vendor: str, product: str) ->
     print("    It installs Oligarchy itself, with your language, keyboard and time zone.")
     print("  - From a TTY: partition + mount your disks under /mnt, then")
     print(f"      sudo oligarchy-install --profile {profile_id} --user <name> --hostname <host>")
-    if profile_id == "nixos-generic":
-        print("  - Write detected hardware settings for nixos-generic:")
-        print("      sudo oligarchy-hw-detect --write-platform /mnt/etc/nixos/hosts/installed/platform.json")
+    print("  Both installers record the detected hardware automatically.")
     print("  Either way /etc/nixos on the new system is this flake. Rebuild it with")
     print("      sudo nixos-rebuild switch --flake /etc/nixos#installed")
+    print("  Already running NixOS? In an Oligarchy checkout, create your own host with")
+    print(f"      sudo python3 installer/onboarding.py new-host --profile {profile_id} --interactive")
     print()
 
     print("== Locale (what this install is about to set) ==")
@@ -330,14 +332,14 @@ def print_human_report(payload: dict[str, object], vendor: str, product: str) ->
     else:
         print("  localectl not present on this image.")
     print("  The installer carries this into the new system by itself. Installed")
-    print("  plain NixOS instead, or another way? After installing: clone the")
-    print("  flake, run 'oligarchy-adopt', review the")
-    print("  ~/.config/oligarchy/local.nix it writes, then:")
-    print("    sudo nixos-rebuild switch --flake .#nixos --impure")
-    print("  --impure is REQUIRED. Without it that file is silently ignored and")
-    print("  your locale reverts to America/Los_Angeles with a successful build.")
+    print("  plain NixOS instead, or another way? Clone the flake and run")
+    print("  oligarchy-new-host (see docs/onboarding.md): it keeps the current")
+    print("  time zone and locale. On an installed Oligarchy system, change them")
+    print("  in /etc/nixos/hosts/installed/local.nix.")
     print()
 
+    if not check_firmware:
+        return
     fwupdmgr = shutil.which("fwupdmgr")
     if fwupdmgr:
         print("== Firmware (BIOS/EC) check via fwupd/LVFS ==")
@@ -370,6 +372,11 @@ def main(argv: list[str] | None = None) -> int:
         metavar="PATH",
         help="Atomically write schema-1 platform.json to PATH and exit.",
     )
+    parser.add_argument(
+        "--no-firmware",
+        action="store_true",
+        help="Only report hardware; skip the firmware check and its update prompt.",
+    )
     args = parser.parse_args(argv)
 
     payload, vendor, product = detect_platform()
@@ -379,7 +386,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Wrote platform configuration (schema 1) to {out_path}")
         return 0
 
-    print_human_report(payload, vendor, product)
+    print_human_report(payload, vendor, product, check_firmware=not args.no_firmware)
     return 0
 
 

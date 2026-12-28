@@ -251,9 +251,9 @@ also needs a matching disable line.
 `oligarchy-hw-detect`) identifies Framework 13 vs 16 (or neither) via DMI,
 prints the matching `nixosConfigurations.*` target (`nixos-generic` when it is not a Framework),
 probes CPU vendor, GPUs (with PRIME bus IDs), system battery and touchpad, and with
-`--write-platform <PATH>` writes those as `hosts/installed/platform.json`. Without that flag it walks
-`nixos-generate-config` for the real disk UUIDs the per-host
-`hardware-configuration.nix` stubs need. It also offers to check/apply
+`--write-platform <PATH>` writes those as `hosts/installed/platform.json`. Without that flag it prints a hardware summary and the next installation steps.
+`oligarchy-new-host` creates `hosts/installed/` for an existing NixOS system, and
+`oligarchy-doctor` checks it before a rebuild (see [onboarding.md](onboarding.md)). It also offers to check/apply
 pending Framework BIOS/EC firmware via `fwupdmgr` (LVFS) before install —
 `services.fwupd.enable = true` is already on in `configuration.nix`
 (`UpdateOnBoot=false`; updates are manual, via the `fwupd-refresh` timer or

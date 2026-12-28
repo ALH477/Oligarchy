@@ -3,12 +3,17 @@
 # ============================================================================
 # Host hardware: Intel + Nvidia Optimus laptop  (nixosConfigurations.nixos-optimus)
 # ============================================================================
+# New machine? Prefer the ISO installer, or run oligarchy-new-host in this
+# checkout: both write hosts/installed/ and leave this stub alone.
+# See docs/onboarding.md.
+#
 # This is a STUB. After installing on the real machine, regenerate the storage
 # section with `nixos-generate-config` (or fill the FILL-IN markers below).
 #
 # GPU behaviour (PRIME render offload, open Nvidia module, CUDA) comes from
 # custom.platform.gpu = "nvidia-optimus" in flake.nix. You MUST also set the
-# PRIME PCI bus ids there (or here) — find them with:
+# PRIME PCI bus ids in hosts/installed/local.nix
+# (custom.platform.nvidia.intelBusId and .nvidiaBusId) — find them with:
 #     lspci | grep -E 'VGA|3D|Display'      # e.g. "00:02.0" and "01:00.0"
 # then convert "01:00.0" -> "PCI:1:0:0".
 # ============================================================================
