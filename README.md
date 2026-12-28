@@ -198,6 +198,8 @@ custom.demod = {
 };
 ```
 
+**DeMoD Guitar Mode** (`custom.demod.guitarMode.enable = true`, requires `custom.demod.enable = true`) adds an opt-in low-latency guitar/bass rig: a PipeWire clock drop-in (48 kHz / 64 samples by default), a curated nixpkgs amp-sim and effects stack, and the `oligarchy-guitar-mode` helper for switching between tracking and desktop latency live. See [`docs/demod-guitar-mode.md`](docs/demod-guitar-mode.md).
+
 ## Backplane — Agentic Hardware Development (`custom.backplane`)
 
 Oligarchy packages [Backplane](https://github.com/BackplaneWorks/Backplane) (`backplane`, `backplane-app`, `backplane-hub`, `backplane-step2glb`, desktop entry, and icons) as both a standalone package (`nix run .#backplane`, plus a standalone sub-flake in `modules/backplane/`) and an opt-in NixOS module (`custom.backplane.enable = false` by default):
