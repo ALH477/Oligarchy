@@ -248,6 +248,9 @@ jobs:
       - name: nix build .#platform-contract
         run: nix build --no-update-lock-file --print-build-logs .#platform-contract
 
+      - name: nix build .#cpu-firmware-hardening-contract
+        run: nix build --no-update-lock-file --print-build-logs .#cpu-firmware-hardening-contract
+
       # demod-contract: DeMoD opt-in defaults, local/remote engine modes,
       # DSP VM user/image/polkit portability on non-asher installed fixtures,
       # dsp-status.desktop gating, and DCF control-center script hygiene.
