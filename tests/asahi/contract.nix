@@ -86,6 +86,20 @@ let
       ok = iso.networking.hostName == "oligarchy-asahi-iso";
     }
     {
+      name = "asahi-iso: boot.initrd.allowMissingModules == true (tolerates absent x86 SATA/PATA modules)";
+      ok = iso.boot.initrd.allowMissingModules == true;
+    }
+    {
+      name = "asahi-iso: Oligarchy branding and Rule 9 bloat disabled";
+      ok = iso.image.baseName == "oligarchy-asahi"
+        && iso.isoImage.volumeID == "OLIGARCHY_ASAHI"
+        && iso.virtualisation.docker.rootless.enable == false
+        && iso.programs.obs-studio.enable == false
+        && iso.programs.wireshark.enable == false
+        && iso.services.printing.enable == false
+        && iso.users.users.nixos.initialHashedPassword == null;
+    }
+    {
       name = "asahi-iso: ships Calamares extensions and offers nixos-asahi profile";
       ok = isoExtensions != null
         && lib.any (p: p.id == "nixos-asahi") installerProfiles;

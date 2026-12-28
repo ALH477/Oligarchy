@@ -1,0 +1,127 @@
+# SPDX-FileCopyrightText: 2026 DeMoD LLC
+# SPDX-License-Identifier: BSD-3-Clause
+# ═══════════════════════════════════════════════════════════════════════════════
+# x86_64 (ubuntu-latest) builder for the Oligarchy hardware-neutral live
+# installer ISO (.#packages.x86_64-linux.iso).
+#
+# Builds .#packages.x86_64-linux.iso on GitHub's hosted x86_64 runner,
+# computes SHA256SUMS-x86_64.txt, splits the ISO into 1900 MiB chunks if it
+# exceeds GitHub Releases' 2 GiB single-asset limit, uploads a workflow
+# artifact, and optionally publishes the assets to a GitHub Release /
+# pre-release.
+# ═══════════════════════════════════════════════════════════════════════════════
+name: release-x86_64-iso
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional GitHub release tag to upload assets to (e.g. v0.1.0); leave empty to upload workflow artifact only"
+        required: false
+        default: ""
+        type: string
+      prerelease:
+        description: "Mark newly created release as a pre-release (ignored if release_tag already exists)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-x86_64-iso-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-x86_64-iso:
+    name: Build x86_64 Installer ISO (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free runner disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift || true
+          sudo apt-get clean || true
+          df -h
+
+      # Pinned to commit SHA matching .github/workflows/eval.yml (ef8a148 = v22).
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25
+
+      - name: Verify flake.lock is untouched
+        run: |
+          nix flake metadata --no-update-lock-file >/dev/null
+          git diff --exit-code -- flake.lock
+
+      - name: Build .#packages.x86_64-linux.iso
+        run: |
+          set -euo pipefail
+          nix build --no-update-lock-file --print-build-logs .#packages.x86_64-linux.iso -o result-x86_64-iso
+          ls -lh result-x86_64-iso/iso/
+          df -h
+
+      - name: Package ISO, checksums, and split if >= 2 GiB
+        run: |
+          set -euo pipefail
+          mkdir -p dist-x86_64
+          iso_src="$(find result-x86_64-iso/iso -maxdepth 1 -name '*.iso' | head -n 1)"
+          if [ -z "$iso_src" ]; then
+            echo "::error::No .iso file produced under result-x86_64-iso/iso"
+            exit 1
+          fi
+
+          cp "$iso_src" dist-x86_64/oligarchy-generic-x86_64.iso
+          cd dist-x86_64
+
+          iso_bytes=$(stat -c %s oligarchy-generic-x86_64.iso)
+          echo "ISO size: $iso_bytes bytes"
+          sha256sum oligarchy-generic-x86_64.iso > SHA256SUMS-x86_64.txt
+
+          # GitHub Releases enforces a 2 GiB (2147483648 bytes) per-asset limit.
+          if [ "$iso_bytes" -ge 2097152000 ]; then
+            echo "ISO >= 2000 MiB; splitting into 1900 MiB chunks for GitHub Releases..."
+            split -b 1900M -d -a 2 oligarchy-generic-x86_64.iso oligarchy-generic-x86_64.iso.part
+            sha256sum oligarchy-generic-x86_64.iso.part* >> SHA256SUMS-x86_64.txt
+            rm -f oligarchy-generic-x86_64.iso
+          fi
+
+          ls -lh
+          cat SHA256SUMS-x86_64.txt
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oligarchy-generic-x86_64-iso
+          path: dist-x86_64/*
+          retention-days: 14
+
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          tag="$INPUT_TAG"
+          if [ -z "$tag" ]; then
+            echo "No release_tag specified; skipping GitHub Release upload."
+            exit 0
+          fi
+
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            flags=()
+            if [ "$INPUT_PRERELEASE" = "true" ]; then
+              flags+=(--prerelease)
+            fi
+            gh release create "$tag" "${flags[@]}" \
+              --title "Oligarchy $tag" \
+              --notes "Hardware-neutral x86_64 Oligarchy live installer ISO (default target: \`nixos-generic\`, all x86_64 hardware profiles selectable in Calamares or \`oligarchy-install\`)."
+          fi
+
+          gh release upload "$tag" dist-x86_64/* --clobber
+          echo "Uploaded x86_64 ISO assets to release $tag."
