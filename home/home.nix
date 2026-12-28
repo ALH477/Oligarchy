@@ -1,7 +1,28 @@
-{ config, pkgs, lib, primaryUsername ? "asher", osConfig ? { }, ... }:
+# `primaryUsername` and `osConfig` are intentionally NOT formal arguments.
+# The module system ignores a formal's `?` default and looks the name up in
+# `_module.args`, so a defaulted formal still throws "attribute missing"
+# whenever the caller did not pass it. That is exactly the standalone
+# `home-manager switch --flake ./home#asher` path, and `nixosModules.demod`,
+# neither of which sets `primaryUsername`. Reading them off the argument set
+# keeps the NixOS path unchanged (flake.nix still passes `primaryUsername`
+# through `home-manager.extraSpecialArgs`) and lets standalone evaluation
+# fall back to "asher".
+#
+# `osConfig` is the NixOS config when Home Manager is a NixOS module (passed
+# as a special arg). Standalone, Home Manager defines `_module.args.osConfig
+# = null`, and `null.custom` is an error, so a null is treated as `{ }`.
+{ config, pkgs, lib, ... }@args:
 
 let
-  user = primaryUsername;
+  user =
+    args.primaryUsername
+      or config._module.args.primaryUsername
+      or "asher";
+  osConfig =
+    let
+      raw = args.osConfig or config._module.args.osConfig or null;
+    in
+    if raw == null then { } else raw;
   homeDirectory = "/home/${user}";
 
   # ── Theme ──────────────────────────────────────────────────────────────────

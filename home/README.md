@@ -207,9 +207,19 @@ The configuration includes assertions to catch misconfigurations early:
 # Using flake
 sudo nixos-rebuild switch --flake .#
 
-# Direct home-manager
-home-manager switch --flake .#
+# Direct home-manager, from the repository root
+home-manager switch --flake ./home#asher
+# aarch64-linux uses the other output:
+# home-manager switch --flake ./home#asher-aarch64-linux
 ```
+
+The standalone outputs do not receive `primaryUsername` from the NixOS
+module. `home/home.nix` falls back to `asher` in that case, and treats a
+missing or null `osConfig` as `{ }`, which is what Home Manager itself
+sets for a standalone evaluation. `nixosModules.demod` passes
+`programs.demod.username` through `_module.args.primaryUsername`, so a
+non-`asher` account does not collide with Home Manager's own
+`home.username`.
 
 ## Modules
 

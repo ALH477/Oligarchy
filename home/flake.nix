@@ -25,16 +25,18 @@
       # `home-manager switch` cannot consume. These are real activatable
       # configurations built with homeManagerConfiguration.
       homeConfigurations =
-        lib.listToAttrs (map (system: {
-          name = if system == "x86_64-linux" then "asher" else "asher-${system}";
-          value = home-manager.lib.homeManagerConfiguration {
-            pkgs = import nixpkgs {
-              inherit system;
-              config.allowUnfree = true;
+        lib.listToAttrs (map
+          (system: {
+            name = if system == "x86_64-linux" then "asher" else "asher-${system}";
+            value = home-manager.lib.homeManagerConfiguration {
+              pkgs = import nixpkgs {
+                inherit system;
+                config.allowUnfree = true;
+              };
+              modules = [ ./home.nix ];
             };
-            modules = [ ./home.nix ];
-          };
-        }) systems);
+          })
+          systems);
 
       # ── NixOS module use ───────────────────────────────────────────────────
       # Host must also import home-manager.nixosModules.home-manager.
@@ -56,6 +58,11 @@
           config = lib.mkIf cfg.enable {
             home-manager.users.${cfg.username} = {
               imports = [ ./home.nix ];
+              # home.nix reads this when `primaryUsername` is not an
+              # extraSpecialArg. Without it the module falls back to
+              # "asher", and NixOS Home Manager's own home.username
+              # (the account name) conflicts with that fallback.
+              _module.args.primaryUsername = cfg.username;
             };
           };
         };
