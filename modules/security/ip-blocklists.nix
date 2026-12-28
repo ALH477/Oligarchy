@@ -13,6 +13,11 @@
 #   spamhaus-drop drop.txt/dropv6    1687 + 96 nets, `CIDR ; SBLnnn`
 #   blocklist-de  all.txt           22291 bare IPv4, 48h attack sensors
 #   cins          ci-badguys.txt    15000 bare IPv4
+#   netapi        netapi-compromised-ips.txt
+#                                 24530 bare IPv4, own honeypots, 48h window
+#                                 (2026-12-28). Opt-in: not in the default feeds.
+#                                 CC BY 4.0, credit NetAPI with a link to
+#                                 https://netapi.com/compromised-ips/
 #
 # WHY THERE IS NO FIREHOL LEVEL1 HERE, AND WHY THE WHITELIST IS MANDATORY:
 #
@@ -97,6 +102,14 @@ let
       min = 500;
       max = 300000;
     }];
+    # NetAPI Nightwatch honeypot attackers, last 48h, rebuilt hourly.
+    # Licensed CC BY 4.0: https://netapi.com/compromised-ips/
+    netapi = [{
+      id = "netapi";
+      url = "https://netapi.com/api2/netapi-compromised-ips.txt";
+      min = 1000;
+      max = 500000;
+    }];
   }.${feed};
 
   sources = concatMap sourcesFor cfg.feeds;
@@ -105,15 +118,19 @@ let
   # only when pinFeeds=false (bootstrap mode); the assertion below enforces
   # that.
   pins = cfg.pins;
-  withPins = map (s:
-    if pins ? ${s.id} then s // { sha256 = pins.${s.id}; } else s
-  ) sources;
+  withPins = map
+    (s:
+      if pins ? ${s.id} then s // { sha256 = pins.${s.id}; } else s
+    )
+    sources;
 
   sourceManifest = pkgs.writeText "oligarchy-blocklists-sources.json"
-    (builtins.toJSON (map (s: {
-      inherit (s) id url min max;
-      sha256 = s.sha256 or "";
-    }) withPins));
+    (builtins.toJSON (map
+      (s: {
+        inherit (s) id url min max;
+        sha256 = s.sha256 or "";
+      })
+      withPins));
 
   # ── Merge / validate / filter ───────────────────────────────────────────────
   # Python rather than awk because every meaningful check here is CIDR
@@ -434,11 +451,17 @@ in
     };
 
     feeds = mkOption {
-      type = types.listOf (types.enum [ "ipsum" "spamhaus-drop" "blocklist-de" "cins" ]);
+      type = types.listOf (types.enum [ "ipsum" "spamhaus-drop" "blocklist-de" "cins" "netapi" ]);
       default = [ "ipsum" "spamhaus-drop" "blocklist-de" "cins" ];
       description = ''
         Threat feeds to merge. All four were CIDR-tested against this host's
         LAN, gateway, tailnet, DERP relays and API endpoints with no collisions.
+
+        `netapi` (NetAPI Nightwatch honeypot attackers, CC BY 4.0,
+        https://netapi.com/compromised-ips/) is available but opt-in: add it to
+        this list to use it. It is rebuilt every hour, so with pinFeeds = true a
+        pin goes stale within the hour and the cached copy is kept until the pin
+        is rotated.
 
         FireHOL level1 is deliberately not offered: it bundles fullbogons and so
         contains RFC1918 plus 100.64/10, which would blackhole the LAN and the
@@ -549,16 +572,18 @@ in
       }
       {
         assertion = !cfg.pinFeeds || (all (s: cfg.pins ? ${s.id}) sources);
-        message = let
-          missing = builtins.filter (s: !(cfg.pins ? ${s.id})) sources;
-        in ''
-          networking.firewall.blocklists.pinFeeds=true requires every feed
-          source to have a sha256 pin in networking.firewall.blocklists.pins.
-          Missing pins for: ${concatStringsSep ", " (map (s: s.id) missing)}.
-          Bootstrap: set pinFeeds=false, run the updater once, add the hashes
-          from /var/lib/oligarchy-blocklists/cache/*.txt to pins, set
-          pinFeeds=true.
-        '';
+        message =
+          let
+            missing = builtins.filter (s: !(cfg.pins ? ${s.id})) sources;
+          in
+          ''
+            networking.firewall.blocklists.pinFeeds=true requires every feed
+            source to have a sha256 pin in networking.firewall.blocklists.pins.
+            Missing pins for: ${concatStringsSep ", " (map (s: s.id) missing)}.
+            Bootstrap: set pinFeeds=false, run the updater once, add the hashes
+            from /var/lib/oligarchy-blocklists/cache/*.txt to pins, set
+            pinFeeds=true.
+          '';
       }
     ];
 
