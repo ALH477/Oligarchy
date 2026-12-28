@@ -179,6 +179,8 @@ let
   '';
 in
 {
+  imports = [ ./guitar-mode.nix ];
+
   options.custom.demod = {
     enable = lib.mkEnableOption "DeMoD first-class desktop application suite (TERMINUS, Mixer, DSP Studio)";
 

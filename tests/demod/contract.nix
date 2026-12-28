@@ -40,6 +40,30 @@ let
     modules = [{ custom.vm.dsp.enable = true; }];
   };
 
+  genericGuitar = generic.extendModules {
+    modules = [{
+      custom.demod = {
+        enable = true;
+        guitarMode.enable = true;
+      };
+    }];
+  };
+  genericGuitarCustom = generic.extendModules {
+    modules = [{
+      custom.demod = {
+        enable = true;
+        guitarMode = {
+          enable = true;
+          quantum = 128;
+          host = "carla";
+        };
+      };
+    }];
+  };
+  genericGuitarNoDemod = generic.extendModules {
+    modules = [{ custom.demod.guitarMode.enable = true; }];
+  };
+
   hasPkg = cfg: name:
     builtins.any (p: (p.pname or p.name or "") == name) cfg.environment.systemPackages;
 
@@ -101,6 +125,78 @@ let
       name = "installed generic fixture (alex) + demod (remote): disables local demod-engine";
       ok = !(installedDemodRemote.config.systemd.user.services.demod-engine.enable or false)
         && installedDemodRemote.config.custom.demod.remoteAddress == "10.78.0.2:47000";
+    }
+    {
+      name = "nixos-generic defaults custom.demod.guitarMode.enable = false";
+      ok = generic.config.custom.demod.guitarMode.enable == false
+        && genericLocal.config.custom.demod.guitarMode.enable == false;
+    }
+    {
+      name = "guitar mode off: no oligarchy-guitar-mode helper, no 91-demod-guitar-mode drop-in, no LV2_PATH (plain and demod-enabled hosts)";
+      ok = builtins.all
+        (c:
+          !(hasPkg c "oligarchy-guitar-mode")
+          && !((c.services.pipewire.extraConfig.pipewire or { }) ? "91-demod-guitar-mode")
+          && !((c.environment.sessionVariables or { }) ? LV2_PATH))
+        [ generic.config genericLocal.config genericRemote.config installedDemodLocal.config ];
+    }
+    {
+      name = "guitar mode on: evaluates with no failed assertions";
+      ok = builtins.all (a: a.assertion) genericGuitar.config.assertions;
+    }
+    {
+      name = "guitar mode on: PipeWire drop-in 91-demod-guitar-mode sets 48000 Hz / 64 samples, min 32, max 2048";
+      ok =
+        let
+          pw = genericGuitar.config.services.pipewire.extraConfig.pipewire;
+          d = (pw."91-demod-guitar-mode"."context.properties" or { });
+        in
+        d."default.clock.rate" == 48000
+        && d."default.clock.quantum" == 64
+        && d."default.clock.min-quantum" == 32
+        && d."default.clock.max-quantum" == 2048
+        # persona clock block is left intact underneath
+        && pw ? "20-low-latency";
+    }
+    {
+      name = "guitar mode on: quantum is configurable (128)";
+      ok = genericGuitarCustom.config.services.pipewire.extraConfig.pipewire."91-demod-guitar-mode"."context.properties"."default.clock.quantum" == 128;
+    }
+    {
+      name = "guitar mode on: JACK bridge and RTKit enabled";
+      ok = genericGuitar.config.services.pipewire.jack.enable
+        && genericGuitar.config.security.rtkit.enable;
+    }
+    {
+      name = "guitar mode on: helper, desktop entry and curated guitar/bass stack installed";
+      ok = hasPkg genericGuitar.config "oligarchy-guitar-mode"
+        && hasDesktop genericGuitar.config "oligarchy-guitar-mode"
+        && builtins.all (n: hasPkg genericGuitar.config n) [
+        "guitarix"
+        "carla"
+        "lsp-plugins"
+        "calf"
+        "dragonfly-reverb"
+        "GxPlugins.lv2"
+        "neural-amp-modeler-lv2"
+        "lingot"
+        "qjackctl"
+        "qpwgraph"
+        "jack-example-tools"
+      ]
+        && (genericGuitar.config.environment.sessionVariables ? LV2_PATH);
+    }
+    {
+      name = "guitar mode on: existing DeMoD launchers still installed";
+      ok = hasPkg genericGuitar.config "demod"
+        && hasPkg genericGuitar.config "demod-mixer"
+        && hasPkg genericGuitar.config "demod-dsp-studio";
+    }
+    {
+      name = "guitar mode without custom.demod.enable fails an assertion";
+      ok = builtins.any
+        (a: !a.assertion && builtins.match ".*requires custom\\.demod\\.enable = true.*" a.message != null)
+        genericGuitarNoDemod.config.assertions;
     }
     {
       name = "installed generic fixture (alex) + dsp VM: no stray users.users.asher";
