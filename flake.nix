@@ -667,6 +667,7 @@
         ./modules/security/malware-shield.nix
         ./modules/security/security-cli.nix
         ./modules/cpu-security.nix
+        ./modules/security/cpu-firmware-hardening.nix
         greeting.nixosModules.greeting
 
         # Blipply Assistant - AI Voice Assistant (integrated from local source)
@@ -3889,6 +3890,13 @@
           }).config;
           isoDrvPath = self.packages."aarch64-linux".iso.drvPath;
           installerProfiles = asahiInstallerProfiles;
+        };
+
+        # cpu-firmware-hardening-contract — opt-in CPU firmware controls.
+        #   nix build .#cpu-firmware-hardening-contract
+        cpu-firmware-hardening-contract = import ./tests/cpu-firmware-hardening/contract.nix {
+          inherit pkgs nixpkgs;
+          hosts = self.nixosConfigurations;
         };
 
         platform-contract = import ./tests/platform/contract.nix {
