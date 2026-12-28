@@ -215,6 +215,18 @@ let
       ok = lib.filter (a: !a.assertion) iso.assertions == [ ];
     }
     {
+      name = "iso: Oligarchy branding, Rule 9 bloat disabled, iw + MOTD present, no dual-password warning";
+      ok = iso.image.baseName == "oligarchy"
+        && iso.isoImage.volumeID == "OLIGARCHY_X86_64"
+        && iso.virtualisation.docker.rootless.enable == false
+        && iso.programs.obs-studio.enable == false
+        && iso.programs.wireshark.enable == false
+        && iso.services.printing.enable == false
+        && iso.users.users.nixos.initialHashedPassword == null
+        && lib.any (pkg: (pkg.pname or pkg.name or "") == "iw") iso.environment.systemPackages
+        && lib.hasInfix "oligarchy-install" iso.users.motd;
+    }
+    {
       name = "nixos-intel and nixos-optimus initrds can boot SATA drives (ahci)";
       ok = lib.elem "ahci" (c "nixos-intel").boot.initrd.availableKernelModules
         && lib.elem "ahci" (c "nixos-optimus").boot.initrd.availableKernelModules;

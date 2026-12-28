@@ -1151,9 +1151,11 @@
           prepareHook = installerPrepareHook;
         })
 
-        ({ lib, ... }: {
+        ({ lib, pkgs, ... }: {
           # ISO-specific overrides
           networking.hostName = "oligarchy-iso";
+          image.baseName = lib.mkForce "oligarchy";
+          isoImage.volumeID = lib.mkForce "OLIGARCHY_X86_64";
           services.displayManager.sddm.enable = lib.mkForce true;
           services.displayManager.sddm.wayland.enable = lib.mkForce true;
           services.desktopManager.plasma6.enable = lib.mkForce true;
@@ -1202,6 +1204,12 @@
           custom.vpn.enable = lib.mkForce false;
           custom.windscribeApp.enable = lib.mkForce false;
 
+          # Rule 9: keep non-installer workstation services out of the live ISO.
+          virtualisation.docker.rootless.enable = lib.mkForce false;
+          programs.obs-studio.enable = lib.mkForce false;
+          programs.wireshark.enable = lib.mkForce false;
+          services.printing.enable = lib.mkForce false;
+
           # fwupd is enabled above for oligarchy-hw-detect, but the weekly
           # refresh timer phones LVFS the moment the live image nets up.
           systemd.timers.fwupd-refresh.wantedBy = lib.mkForce [ ];
@@ -1219,8 +1227,30 @@
           users.users.nixos = {
             isNormalUser = true;
             extraGroups = [ "wheel" "networkmanager" "video" "audio" ];
+            initialHashedPassword = lib.mkForce null;
             initialPassword = "nixos";
           };
+
+          users.motd = ''
+            Oligarchy Live Installer (x86_64)
+              Graphical installer : Calamares auto-launches in Plasma (or Desktop icon)
+              CLI / TTY installer : sudo oligarchy-install --profile nixos-generic --user <name> --hostname <host>
+              Hardware detection  : sudo oligarchy-hw-detect
+              Wi-Fi setup         : nmtui  (or: nmcli device wifi connect <SSID> password <pass>)
+              Live login          : nixos / nixos (passwordless sudo)
+          '';
+          services.getty.helpLine = lib.mkForce ''
+            Oligarchy Live Installer (x86_64) — login: nixos / nixos (passwordless sudo)
+            Run `sudo oligarchy-install --help` for the TTY installer or `nmtui` for Wi-Fi.
+          '';
+
+          # installation-cd-graphical-calamares-plasma6.nix links nixos-manual.desktop
+          # even when documentation.nixos.enable = false; drop the dangling symlink.
+          system.activationScripts.installerDesktopCleanup = lib.stringAfter [ "installerDesktop" ] ''
+            if [ -L /home/nixos/Desktop/nixos-manual.desktop ] && [ ! -e /home/nixos/Desktop/nixos-manual.desktop ]; then
+              rm -f /home/nixos/Desktop/nixos-manual.desktop
+            fi
+          '';
 
           services.getty.autologinUser = "nixos";
           services.displayManager.autoLogin = {
@@ -1255,7 +1285,7 @@
           # the user runs it once, after install, before the first switch.
           # oligarchy-install is the installer from a TTY: the same job the
           # graphical installer runs (installer/), with flags for answers.
-          environment.systemPackages = [ oligarchyHwDetect oligarchyAdopt oligarchyInstall ];
+          environment.systemPackages = [ oligarchyHwDetect oligarchyAdopt oligarchyInstall pkgs.iw ];
           services.fwupd.enable = lib.mkForce true;
         })
       ];
@@ -1314,7 +1344,16 @@
           in
           {
             networking.hostName = "oligarchy-asahi-iso";
+            image.baseName = lib.mkForce "oligarchy-asahi";
+            isoImage.volumeID = lib.mkForce "OLIGARCHY_ASAHI";
             nixpkgs.hostPlatform = lib.mkDefault "aarch64-linux";
+
+            # installation-cd-base.nix enables hardware.enableAllHardware, which
+            # lists legacy x86 SATA/PATA drivers (e.g. sata_inic162x) that
+            # linux-asahi does not build. Allow missing initrd modules so
+            # makeModulesClosure keeps every Apple Silicon module without
+            # aborting on absent x86 storage drivers.
+            boot.initrd.allowMissingModules = true;
             services.displayManager.sddm.enable = lib.mkForce true;
             services.displayManager.sddm.wayland.enable = lib.mkForce true;
             services.desktopManager.plasma6.enable = lib.mkForce true;
@@ -1342,6 +1381,10 @@
             custom.androidMirror.enable = lib.mkForce false;
             custom.vpn.enable = lib.mkForce false;
             custom.windscribeApp.enable = lib.mkForce false;
+            virtualisation.docker.rootless.enable = lib.mkForce false;
+            programs.obs-studio.enable = lib.mkForce false;
+            programs.wireshark.enable = lib.mkForce false;
+            services.printing.enable = lib.mkForce false;
             systemd.timers.fwupd-refresh.wantedBy = lib.mkForce [ ];
 
             # Exclude ZFS so linux-asahi never trips on out-of-tree ZFS modules.
@@ -1362,8 +1405,27 @@
             users.users.nixos = {
               isNormalUser = true;
               extraGroups = [ "wheel" "networkmanager" "video" "audio" ];
+              initialHashedPassword = lib.mkForce null;
               initialPassword = "nixos";
             };
+
+            users.motd = ''
+              Oligarchy Live Installer (Apple Silicon / Asahi aarch64)
+                Graphical installer : Calamares auto-launches in Plasma (or Desktop icon)
+                CLI / TTY installer : sudo oligarchy-install --profile nixos-asahi --user <name> --hostname <host>
+                Wi-Fi setup         : nmtui  (or: nmcli device wifi connect <SSID> password <pass>)
+                Live login          : nixos / nixos (passwordless sudo)
+            '';
+            services.getty.helpLine = lib.mkForce ''
+              Oligarchy Live Installer (Apple Silicon / Asahi aarch64) — login: nixos / nixos (passwordless sudo)
+              Run `sudo oligarchy-install --help` for the TTY installer or `nmtui` for Wi-Fi.
+            '';
+
+            system.activationScripts.installerDesktopCleanup = lib.stringAfter [ "installerDesktop" ] ''
+              if [ -L /home/nixos/Desktop/nixos-manual.desktop ] && [ ! -e /home/nixos/Desktop/nixos-manual.desktop ]; then
+                rm -f /home/nixos/Desktop/nixos-manual.desktop
+              fi
+            '';
 
             services.getty.autologinUser = "nixos";
             services.displayManager.autoLogin = {
@@ -1383,7 +1445,7 @@
             documentation.enable = false;
             documentation.nixos.enable = false;
 
-            environment.systemPackages = [ asahiAdopt asahiInstall ];
+            environment.systemPackages = [ asahiAdopt asahiInstall pkgs.iw ];
           })
       ];
 
