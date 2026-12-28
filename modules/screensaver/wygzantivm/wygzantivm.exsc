@@ -423,7 +423,7 @@ functio wg_machina(l: Lector, s: Scriptor) -> u8 {
     redde 0;
 }
 
-publica functio initium(m: Mundus) -> u8 {
+publica functio initium(m: Christus) -> u8 {
     firma a = m.ambitus();
     sub ambitus = a;
     firma l = Lector.ab_introitu(a);

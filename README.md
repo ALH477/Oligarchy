@@ -289,7 +289,7 @@ id: screensaver-engine-pin
 kind: json_pointer
 path: flake.lock
 pointer: /nodes/exsecutor/locked/rev
-equals: 517e1abce00e1d4fc9cf463f2cf472510124686a
+equals: 7971bd491bc87576390fae5964d411e5cc6f757d
 -->
 The engine is **`somnium`**, written in [Exsecutor](https://github.com/ALH477/exsecutor) — the capability-typed systems language whose own compiler is a freestanding x86-64 binary with no libc and a closed allowlist of nine syscalls. Every GIF on this page was rendered by somnium pinned in `flake.lock`, and nothing else touched the pixels.
 <!-- truth:end -->

@@ -162,7 +162,7 @@ Every overflow and bounds check calls `exsrt_abortus`, and its prototype is `_No
 Two separate gaps, both in the language:
 
 - **Concurrency.** `Filum` (threads) is a capability atom with no implementation; `refero<T>` is non-atomic by design and cannot cross `externus`. There are no atomics and no memory model. An LSM hook runs concurrently on every CPU, in atomic context, under RCU. This is the strongest argument for the pure-function, allocation-free, table-walk shape this document already recommends — it should be stated as the reason for that shape rather than as a risk to be managed later.
-- **Authority.** The atom set is `Mundus alloc sermo horologium archivum rete fortuna ambitus Filum machina Crudum` — all process-level. None models a `struct file *`, an LSM hook's credentials, or an RCU read-side section. A "kernel `Mundus`" is therefore an amendment to the capability section of the specification plus new diagnostic codes, under that project's ADR and root-coinage process, which forbids inventing a code without amending the spec first.
+- **Authority.** The atom set is `Christus alloc sermo horologium archivum rete fortuna ambitus Filum machina Crudum` — all process-level. None models a `struct file *`, an LSM hook's credentials, or an RCU read-side section. A "kernel `Christus`" is therefore an amendment to the capability section of the specification plus new diagnostic codes, under that project's ADR and root-coinage process, which forbids inventing a code without amending the spec first.
 
 #### B.5 The FFI has never been exercised
 
