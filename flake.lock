@@ -304,11 +304,11 @@
         "trvthnvke": "trvthnvke"
       },
       "locked": {
-        "lastModified": 1791793162,
-        "narHash": "sha256-0zg1PZ+nRNZPbsRgBqw/3Eb0zeN6pWVMZ3w/LISlgw0=",
+        "lastModified": 1798439342,
+        "narHash": "sha256-xHXm8AbGHY9dUzyrHcZX9Kkn9FEBm+hb3u56NlCwmbE=",
         "owner": "ALH477",
         "repo": "exsecutor",
-        "rev": "517e1abce00e1d4fc9cf463f2cf472510124686a",
+        "rev": "7971bd491bc87576390fae5964d411e5cc6f757d",
         "type": "github"
       },
       "original": {
