@@ -696,6 +696,13 @@ in
         # kills the unit. mpv itself is already told not to inhibit
         # (--stop-screensaver=no in script.nix); this rule stops the
         # compositor doing it for the window instead.
+        #
+        # The rule itself is NOT here. Hyprland applies every matching
+        # windowrulev2 in list order and a later idleinhibit assignment
+        # overwrites an earlier one (CWindow::updateDynamicRules), so a
+        # `none` placed above `idleinhibit always, fullscreen:1` is undone
+        # the moment the viewer goes fullscreen. It is the last rule in the
+        # list instead, and the assertion below checks that it stays last.
         # Inert unless that window exists.
         "float, class:^(oligarchy-screensaver)$"
         "fullscreen, class:^(oligarchy-screensaver)$"
@@ -704,7 +711,6 @@ in
         "noblur, class:^(oligarchy-screensaver)$"
         "nodim, class:^(oligarchy-screensaver)$"
         "noanim, class:^(oligarchy-screensaver)$"
-        "idleinhibit none, class:^(oligarchy-screensaver)$"
 
         # PiP support
         "float, title:^(Picture.in.[Pp]icture)$"
@@ -775,6 +781,17 @@ in
         "opacity 1.0 override, fullscreen:1"
         "noborder, fullscreen:1"
         "idleinhibit fullscreen, class:^(brave-browser|floorp|firefox|mpv|vlc)$"
+
+        # custom.screensaver (see the window-rule comment above). LAST on
+        # purpose: Hyprland lets the last matching idleinhibit rule win, and
+        # `idleinhibit always, fullscreen:1` above matches this fullscreen
+        # viewer. Placed before it, `none` lost, the compositor inhibited idle
+        # for the screensaver, and hypridle's on-resume stopped
+        # oligarchy-screensaver.service right after the idle listener started
+        # it. A manually launched `oligarchy-screensaver` is not that unit, so
+        # it kept playing, which is why the screensaver worked by hand but
+        # never stayed up after sitting idle.
+        "idleinhibit none, class:^(oligarchy-screensaver)$"
       ];
     };
 
@@ -876,8 +893,19 @@ in
           has = prefix: lib.elem "${prefix}, ${class}" rules;
         in
         has "fullscreen" && has "noanim" && has "float" && has "pin"
-        && has "opaque" && has "noblur" && has "nodim" && has "idleinhibit none";
-      message = "oligarchy-screensaver windowrulev2 must include fullscreen, noanim, float, pin, opaque, noblur, nodim, idleinhibit none (class:^(oligarchy-screensaver)$). Tiled or dimmed mpv looks like panel corruption; without idleinhibit none the generic fullscreen:1 rule inhibits idle and hypridle stops the screensaver a second after it starts. See home/hyprland/default.nix windowrulev2.";
+        && has "opaque" && has "noblur" && has "nodim" && has "idleinhibit none"
+        # Presence is not enough: Hyprland applies matching rules in order
+        # and the last idleinhibit assignment wins. Any idleinhibit rule
+        # after the screensaver's `none` may match the fullscreen viewer
+        # (`fullscreen:1` matches every fullscreen window) and turn the
+        # inhibitor back on, so `none` has to be the last idleinhibit rule.
+        && (
+          let
+            idleRules = lib.filter (r: lib.hasPrefix "idleinhibit " r) rules;
+          in
+          idleRules != [ ] && lib.last idleRules == "idleinhibit none, ${class}"
+        );
+      message = "oligarchy-screensaver windowrulev2 must include fullscreen, noanim, float, pin, opaque, noblur, nodim, idleinhibit none (class:^(oligarchy-screensaver)$), and that idleinhibit none rule must be the LAST idleinhibit rule in the list. Tiled or dimmed mpv looks like panel corruption; without idleinhibit none, or with a later idleinhibit rule overriding it, the generic fullscreen:1 rule inhibits idle and hypridle stops the screensaver a second after it starts. See home/hyprland/default.nix windowrulev2.";
     }
     {
       # The autologin boot lock hangs off a RUNTIME condition
