@@ -1,0 +1,30 @@
+{
+  "boot": {
+    "btrfsRoot": false,
+    "device": null,
+    "firmware": "efi",
+    "grubCryptodisk": false
+  },
+  "distro": "Oligarchy",
+  "hostname": "werkbank",
+  "keyboard": {
+    "consoleKeyMap": null,
+    "layout": "de",
+    "variant": "nodeadkeys"
+  },
+  "locale": {
+    "LANG": "de_DE.UTF-8"
+  },
+  "luks": {
+    "keyFile": [],
+    "swap": []
+  },
+  "profile": "nixos-generic",
+  "schema": 1,
+  "timeZone": "Europe/Berlin",
+  "user": {
+    "autologin": false,
+    "fullName": "Maria Example",
+    "name": "maria"
+  }
+}

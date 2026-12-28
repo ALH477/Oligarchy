@@ -12,6 +12,8 @@
 ![logo](assets/wallpaperalt.jpg)
 
 > This README is written in-character (satire — decrees, fake legal threats, all of it). For the plain, practical version — what this actually is and how to build/customize it — see [`docs/architecture.md`](docs/architecture.md).
+>
+> **New here?** Start with the [getting-started guide](docs/onboarding.md): download and boot the ISO, install, and make the machine yours.
 
 <img width="1316" height="1195" alt="file_0000000070048230b82f800f9e6fa7cc" src="https://github.com/user-attachments/assets/69eead37-4957-458a-b27b-69cd357e29c5" />
 
@@ -141,7 +143,7 @@ You now wield **Abbey Road monitoring latency**, local agentic AI supremacy, and
 
 ## Pick Your War Machine
 
-One flake, five configurations — each forged to dominate its own silicon. No throne, no favourites; conscript whichever transistors you happen to own:
+One flake, six configurations — each forged to dominate its own silicon. No throne, no favourites; conscript whichever transistors you happen to own:
 
 | Target          | Build                                           | Silicon                                  | War-AI            |
 |-----------------|-------------------------------------------------|------------------------------------------|-------------------|
@@ -152,9 +154,9 @@ One flake, five configurations — each forged to dominate its own silicon. No t
 | `nixos-generic` | `nixos-rebuild switch --flake .#nixos-generic`  | Any other x86_64 desktop or laptop (AMD, Intel, Nvidia) | Detected at install |
 | `nixos-asahi`   | `nixos-rebuild switch --flake .#nixos-asahi`    | Apple Silicon Mac (M1/M2/M3, `aarch64-linux` / Asahi — see [`docs/asahi.md`](docs/asahi.md)) | Ollama on CPU |
 
-Flip one knob — `custom.platform.{gpu,cpu,framework,hasDgpu}` — and the flake re-forges the GPU stack, kernel modules, power policy, and AI acceleration to match. The Nvidia dGPU stays asleep until you summon it for war (`nvidia-offload <cmd>`); CUDA wakes it for the local AI stack. Fill in your disks (and, for Optimus, your PCI bus ids) in `hosts/<target>/hardware-configuration.nix`.
+Flip one knob — `custom.platform.{gpu,cpu,framework,hasDgpu}` — and the flake re-forges the GPU stack, kernel modules, power policy, and AI acceleration to match. The Nvidia dGPU stays asleep until you summon it for war (`nvidia-offload <cmd>`); CUDA wakes it for the local AI stack. The installer fills in your disks automatically. On an existing NixOS system, `oligarchy-new-host` does the same; only if you edit a stub under `hosts/<target>/hardware-configuration.nix` by hand do you need to fill in the disk UUIDs.
 
-Forking this for your own machine? Set your account name and SSH keys in one place — `custom.user.name` / `custom.user.sshAuthorizedKeys` (`modules/user.nix`) — instead of hunting down every hardcoded username. Booting the installer ISO, run `oligarchy-hw-detect` from a TTY first: it identifies Framework 13 vs 16 (or neither) via DMI, probes the CPU, GPUs, battery and touchpad, tells you which target above to pick (`nixos-generic` for anything that is not a Framework), and offers to pull pending Framework BIOS/EC firmware from LVFS via `fwupdmgr` before you install. On a `nixos-generic` install, `sudo oligarchy-hw-detect --write-platform /mnt/etc/nixos/hosts/installed/platform.json` records the detected hardware, and `installer/platform.nix` turns it into `custom.platform.*` (GPU mode `amd`, `intel`, `nvidia`, `nvidia-optimus`, `amd-nvidia` or `auto`, PRIME bus IDs, form factor). The installer itself puts that target on the disk — not plain NixOS — with your disks, language, keyboard and account, and none of the maintainer's keys (`docs/installer.md`). `nixos-fw13` is wired up against upstream `nixos-hardware`'s `framework-13-7040-amd` profile but unverified on real Framework 13 hardware — the maintainer's units are a Framework 16 and a RISC-V cluster.
+Forking this for your own machine? Set your account name, Git identity and SSH keys in `hosts/installed/local.nix` — `custom.user.name`, `custom.user.fullName`, `custom.user.email` and `custom.user.sshAuthorizedKeys` (`modules/user.nix`) — instead of hunting down every hardcoded username. The bare targets default to the maintainer's account name; `oligarchy-new-host` and both installers ask for yours. Booting the installer ISO, run `oligarchy-hw-detect` from a TTY first: it identifies Framework 13 vs 16 (or neither) via DMI, probes the CPU, GPUs, battery and touchpad, tells you which target above to pick (`nixos-generic` for anything that is not a Framework), and offers to pull pending Framework BIOS/EC firmware from LVFS via `fwupdmgr` before you install. On a `nixos-generic` install, both installers automatically record the detected hardware in `hosts/installed/platform.json`, and `installer/platform.nix` turns it into `custom.platform.*` (GPU mode `amd`, `intel`, `nvidia`, `nvidia-optimus`, `amd-nvidia` or `auto`, PRIME bus IDs, form factor). The installer itself puts that target on the disk — not plain NixOS — with your disks, language, keyboard and account, and none of the maintainer's keys (`docs/installer.md`). `nixos-fw13` is wired up against upstream `nixos-hardware`'s `framework-13-7040-amd` profile but unverified on real Framework 13 hardware — the maintainer's units are a Framework 16 and a RISC-V cluster.
 
 ## Personas — One Switch, Four War Footings
 
@@ -167,7 +169,7 @@ The machine has no single mood. Pick a persona and the whole rig re-arms in one 
 | `dev`     | off             | on               | 256                   | balanced     |
 | `battery` | off             | off              | 512                   | power-saver  |
 
-Runtime knobs (power profile, animations, live PipeWire quantum) flip **instantly**; the build-time pieces (kernel, DSP, AI tier) are written to `~/.config/oligarchy/state.nix` (outside the repo, so a fresh clone never sees it) and applied on the next `nixos-rebuild switch --flake .#nixos --impure` — `--impure` is required whenever that file, or a hand-written `~/.config/oligarchy/local.nix`, is present. `minimal` is the fresh-clone default; `dev` reproduces the maintainer's everyday baseline, which now lives at `.#nixos-asher` — a sixth, committed configuration (`hosts/asher/`) that rebuilds with no flags at all, `state.nix` included. Arm `studio` and prove the latency yourself with `dsp-bench`. Each persona can also **launch its app set** (studio → guitarix + qpwgraph; dev → editor + terminals), and `persona-layout save/restore` snapshots which workspace every window lives on. Watch the whole machine live in the **War Room** (`Super+F2`): persona, kernel, DSP latency, power, temps, AI and DCF nodes on one screen.
+Runtime knobs (power profile, animations, live PipeWire quantum) flip **instantly**; the build-time pieces (kernel, DSP, AI tier) are written to `~/.config/oligarchy/state.nix` (outside the repo, so a fresh clone never sees it) and applied on the next `nixos-rebuild switch --flake .#nixos --impure` — `--impure` is required whenever that file, or a hand-written `~/.config/oligarchy/local.nix`, is present. That legacy channel reads only `/home/asher/.config/oligarchy/`; on any other machine, keep persistent settings in `hosts/installed/local.nix`. `minimal` is the fresh-clone default; `dev` reproduces the maintainer's everyday baseline, which now lives at `.#nixos-asher` — a sixth, committed configuration (`hosts/asher/`) that rebuilds with no flags at all, `state.nix` included. Arm `studio` and prove the latency yourself with `dsp-bench`. Each persona can also **launch its app set** (studio → guitarix + qpwgraph; dev → editor + terminals), and `persona-layout save/restore` snapshots which workspace every window lives on. Watch the whole machine live in the **War Room** (`Super+F2`): persona, kernel, DSP latency, power, temps, AI and DCF nodes on one screen.
 
 ## DSP Rigs — Pedalboard as Code
 
@@ -454,10 +456,10 @@ Every control is a declarative NixOS option, default-off unless noted. See [`doc
 
    Already running another NixOS flake and only want the Oligarchy stack? Import `oligarchy.nixosModules.default` (also exported as `nixosModules.oligarchy`). It is the shared module set every host is built from — `modules/platform.nix`, `configuration.nix`, Home Manager — with no hardware file and no Framework board module, so bring your own `hardware-configuration.nix` and set `custom.platform.*` for your machine.
 
-2. **Prepare Assets**:
-   - Drop `wallpaper.jpg` in root (or customize later).
+2. **Assets**:
+   - Nothing to prepare: the default wallpaper and boot assets are already in the repository.
 
-3. **Build the ISO**:
+3. **Build the ISO** (or download a prebuilt one from [GitHub Releases](https://github.com/ALH477/Oligarchy/releases)):
    ```bash
    nix build .#iso
    ```
@@ -474,22 +476,30 @@ Every control is a declarative NixOS option, default-off unless noted. See [`doc
    <!-- truth:end -->
 
 4. **Flash & Install**:
-   - Flash `result/iso/nixos-*.iso` to USB.
+   - Flash `result/iso/*.iso` to USB (see [the getting-started guide](docs/onboarding.md)).
    - Boot → Calamares → pick your silicon on the Target page → conquer disk, encryption, user setup → reboot into victory.
    - What lands is Oligarchy itself, this flake at `/etc/nixos`: `sudo nixos-rebuild switch --flake /etc/nixos#installed`. From a TTY instead: `sudo oligarchy-install --profile <target> --user <you>`. See `docs/installer.md`.
 
    Building on Windows or macOS? `docker/image-builder/` builds a dedicated install ISO with Docker and a local web wizard at `http://127.0.0.1:8787`; see `docker/image-builder/README.md`.
 
-5. **Existing System Quick Switch** (post-install — pick your silicon):
+5. **Existing System Quick Switch**:
    ```bash
-   cd /etc/nixos
-   sudo git pull
-   sudo nixos-rebuild switch --flake .#nixos          # AMD 7040 Framework 16
-   # or:  --flake .#nixos-fw13      (AMD 7040 Framework 13, iGPU only)
-   # or:  --flake .#nixos-intel     (pure Intel)
-   # or:  --flake .#nixos-optimus   (Intel + Nvidia Optimus; fill in PCI bus ids first)
-   # or:  --flake /etc/nixos#installed   (an ISO install, any target; nixos-generic reads hosts/installed/platform.json)
+   # Installed from the Oligarchy ISO: /etc/nixos is a copy, not a git checkout.
+   # Put personal changes in /etc/nixos/hosts/installed/local.nix.
+   oligarchy-doctor --flake /etc/nixos
+   sudo nixos-rebuild switch --flake /etc/nixos#installed
    ```
+
+   Already running another NixOS? Clone Oligarchy into your home directory and create your own host there:
+   ```bash
+   git clone https://github.com/ALH477/Oligarchy.git
+   cd Oligarchy
+   sudo python3 installer/onboarding.py new-host --interactive
+   git add hosts/installed
+   sudo nixos-rebuild switch --flake .#installed
+   ```
+
+   The bare targets (`#nixos`, `#nixos-fw13`, `#nixos-intel`, `#nixos-optimus`, `#nixos-generic`) carry placeholder disk UUIDs and the maintainer's default account; they are starting points for the installer, not ready-to-switch systems. See [updating](docs/onboarding.md#updating-oligarchy) for moving an installed machine to a newer revision.
 
 6. **Verify the iron curtain** (optional, slow, all need KVM):
    ```bash
@@ -517,7 +527,7 @@ Every control is a declarative NixOS option, default-off unless noted. See [`doc
 
 ## State Sanctioned Usage – Rule Your Domain
 
-- **Hyprland** (default): SDDM → Waybar with DCF/Ollama status → `SUPER+Space` for Wofi → full keybinding control.
+- **Hyprland** (default): greetd → Waybar with DCF/Ollama status → `SUPER+Space` for Wofi → full keybinding control.
 - **Plasma 6**: Select at SDDM for KDE experience.
 - **Control Center** (`Super+D`): one Wofi hub for appearance, AI, DSP, DCF, network, power, **personas** and the system/kernel switches — or drive the identical action set from any terminal/TTY/SSH with `oligarchy-control`.
 - **DCF Control**: Tray auto-starts → click for panel, right-click for toggles.
@@ -551,7 +561,7 @@ Every control is a declarative NixOS option, default-off unless noted. See [`doc
   - Config: `services.boot-intro`
 
 - **DSP Coprocessor** (the `studio` persona only documents intent — it does not arm the VM; `services.dsp-vm.enable` no longer exists):
-  - Set `custom.vm.dsp.enable = true` in `~/.config/oligarchy/local.nix`, `nixos-rebuild switch --impure`.
+  - Set `custom.vm.dsp.enable = true` in `/etc/nixos/hosts/installed/local.nix`, then `sudo nixos-rebuild switch --flake /etc/nixos#installed`.
   - Enable IOMMU in BIOS.
   - Set audio PCI ID.
   - Arm at runtime with `dsp-arm` or `systemctl start archibaldos-dsp` (`autoStart` is off by default — starting it hands the second xHCI controller to VFIO).
@@ -563,13 +573,16 @@ Every control is a declarative NixOS option, default-off unless noted. See [`doc
 - **Docker/DCF**: `docker-start`, `docker logs dcf-sdk`.
 - **Ollama GPU**: AMD — `rocm-smi`, check gfx override. Nvidia/Optimus — `nvidia-smi`, launch GPU work via `nvidia-offload`.
 - **USB drops**: Fixed in config; check `power/control` if needed.
+- **Configuration**: `oligarchy-doctor` checks `hosts/installed/` and prints the right rebuild command.
 - **General**: `journalctl -u ...`, NixOS Wiki, GitHub issues.
 
 ## Maintenance
 
 ```bash
-nix flake update
-sudo nixos-rebuild switch --flake .
+cd /etc/nixos
+sudo nix flake update          # optional: update pinned inputs
+oligarchy-doctor --flake /etc/nixos
+sudo nixos-rebuild switch --flake /etc/nixos#installed
 sudo nix-collect-garbage -d   # or let weekly timer handle it
 ```
 

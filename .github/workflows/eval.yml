@@ -245,6 +245,9 @@ jobs:
       # gpu "auto", no Framework 16 PCI id or ROCm override, no fw-fanctrl,
       # no usbcore.autosuspend=-1) and the five existing targets still resolve
       # their framework / gpu / cpu profile. Six host evaluations, eval-only.
+      - name: nix build .#onboarding-contract
+        run: nix build --no-update-lock-file --print-build-logs .#onboarding-contract
+
       - name: nix build .#platform-contract
         run: nix build --no-update-lock-file --print-build-logs .#platform-contract
 
